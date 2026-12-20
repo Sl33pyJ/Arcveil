@@ -1,0 +1,30 @@
+import SwiftUI
+
+struct Fader: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let tint: Color
+    @State private var hovering = false
+    var body: some View {
+        GeometryReader { geo in
+            let length = max(1,geo.size.width-12)
+            let span = range.upperBound-range.lowerBound
+            let x = length*(value-range.lowerBound)/span
+            ZStack(alignment:.leading) {
+                Capsule().fill(.white.opacity(0.13)).frame(height:4)
+                Capsule().fill(tint.gradient).frame(width:x+6,height:4)
+                Circle().fill(.white).frame(width:12,height:12)
+                    .shadow(color:tint.opacity(hovering ? 0.8:0.25),radius:4).offset(x:x)
+            }.frame(height:22).contentShape(Rectangle())
+                .onHover { hovering = $0 }
+                .gesture(DragGesture(minimumDistance:0).onChanged {
+                    let f = max(0,min(1,($0.location.x-6)/length))
+                    value = range.lowerBound + span*f
+                })
+        }.frame(height:22).accessibilityElement()
+        .accessibilityValue(Text(value,format:.percent.precision(.fractionLength(0))))
+        .accessibilityAdjustableAction { direction in
+            value = max(range.lowerBound,min(range.upperBound,value+(direction == .increment ? 0.01 : -0.01)))
+        }
+    }
+}

@@ -1,0 +1,115 @@
+import CoreAudio
+import AppKit
+import SwiftUI
+
+@MainActor final class Mixer: ObservableObject {
+    @Published var apps = [Source]()
+    @Published var mixes = [String:Mix]()
+    @Published var selected = Set<String>()
+    @Published var solo: String?
+    @Published var warning = ""
+    @Published var output = ""
+    @Published var levels = [String:Float]()
+    @Published var paused = false
+    private var routes = [String:Route]()
+    private var device: UInt32 = 0
+    private var rate = 0.0
+    private var timer: Timer?
+    private var meters: Timer?
+    private var missing = [String:Date]()
+    var preview = false
+    init() {
+        if let data = UserDefaults.standard.data(forKey:"mixes"),
+           let saved = try? JSONDecoder().decode([String:Mix].self,from:data) { mixes = saved }
+    }
+    func start() {
+        refresh()
+        timer = Timer.scheduledTimer(withTimeInterval:1,repeats:true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+    }
+    func showMeters(_ show: Bool) {
+        meters?.invalidate()
+        guard show else { return }
+        meters = Timer.scheduledTimer(withTimeInterval:0.065,repeats:true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.levels = self.routes.mapValues { Float(bitPattern:$0.engine.peak.load(ordering:.relaxed)) }
+            }
+        }
+    }
+    func mix(_ id: String) -> Mix { mixes[id] ?? Mix() }
+    func update(_ id: String, _ change: (inout Mix)->Void) {
+        var m = mix(id)
+        change(&m)
+        mixes[id] = m
+        if !preview { UserDefaults.standard.set(try? JSONEncoder().encode(mixes),forKey:"mixes") }
+        sync()
+    }
+    func sync() {
+        for (id,route) in routes {
+            route.engine.controls.store(mix(id).packed(silent:solo != nil && solo != id),ordering:.relaxed)
+        }
+    }
+    func toggle(_ id: String) {
+        warning = ""
+        if selected.contains(id) {
+            selected.remove(id)
+            if solo == id { solo = nil }
+        } else { selected.insert(id) }
+        refresh()
+    }
+    func shutdown() {
+        for route in routes.values { route.stop() }
+        routes.removeAll()
+        solo = nil
+    }
+    func refresh() {
+        guard !preview else { return }
+        let current = Hardware.device
+        let frequency = Hardware.read(current,kAudioDevicePropertyNominalSampleRate,0.0)
+        if current != device || frequency != rate {
+            shutdown()
+            device = current; rate = frequency
+            output = Hardware.string(current,kAudioObjectPropertyName)
+        }
+        let active = Hardware.sources()
+        for app in active { missing.removeValue(forKey:app.id) }
+        var visible = active
+        for app in apps where !active.contains(where:{$0.id == app.id}) && selected.contains(app.id) {
+            let since = missing[app.id] ?? Date()
+            missing[app.id] = since
+            if Date().timeIntervalSince(since)<3 { visible.append(app) }
+            else { selected.remove(app.id); missing.removeValue(forKey:app.id) }
+        }
+        if apps.map(\.id) != visible.map(\.id) || apps.map(\.processes) != visible.map(\.processes) { apps = visible }
+        if paused || selected.isEmpty { if !routes.isEmpty { shutdown() }; return }
+        if NSWorkspace.shared.runningApplications.contains(where: { $0.localizedName == "Soundfield" || $0.localizedName == "ViPER4Mac" }) {
+            shutdown(); selected.removeAll()
+            warning = "Quit the other audio mixer before connecting a source."
+            return
+        }
+        for id in Array(routes.keys) where !selected.contains(id) || routes[id]?.ids != visible.first(where:{$0.id==id})?.processes {
+            routes.removeValue(forKey:id)?.stop()
+        }
+        for item in visible where selected.contains(item.id) {
+            let id = item.id
+            do {
+                if let route = routes[id] {
+                    if route.engine.incompatible.load(ordering:.relaxed) ||
+                        (Date().timeIntervalSince(route.start)>3 && route.engine.blocks.load(ordering:.relaxed)==0) {
+                        throw RouteError(message:"No compatible stereo stream. Check audio recording permission and output.")
+                    }
+                } else {
+                    routes[id] = try Route(item,device:device,rate:rate,mix:mix(id),silent:solo != nil && solo != id)
+                }
+            } catch {
+                routes.removeValue(forKey:id)?.stop()
+                selected.remove(id)
+                warning = error.localizedDescription
+            }
+        }
+        if let solo, routes[solo] == nil { self.solo = nil }
+        sync()
+    }
+}

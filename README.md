@@ -1,0 +1,58 @@
+<div align="center">
+
+<img src="Art/Mark.png" width="104" alt="Arcveil wave icon">
+
+# Arcveil
+
+**Keep the game in focus. Give your music a room.**
+
+A native menu bar mixer for Apple Silicon Macs, made by **sl33py_builds**.
+
+[Download for Mac](https://github.com/Sl33pyJ/Arcveil/releases/latest) · [Report an issue](https://github.com/Sl33pyJ/Arcveil/issues) · [Support development](https://ko-fi.com/sl33pyt0ast)
+
+<img src="Art/Preview.png" width="390" alt="Arcveil mixer with Arena on a game and Studio on music">
+
+<sub>Rendered from the app with example sources and levels.</sub>
+
+</div>
+
+## One output, separate mixes
+
+Connect the apps you want to control. Set volume, mute or solo a source, and change its listening mode while audio plays. Arcveil follows the default macOS output and remembers mix settings locally. The header shows playback activity and the gear opens compact mode and quick help.
+
+| Mode | Best for | Processing |
+| --- | --- | --- |
+| Direct | Reference listening | Mixer gain with peak protection |
+| Arena | Games with built-in headphone positioning | Same direct signal path to preserve timing |
+| Studio | Music and dialogue | Short, filtered reflections with adjustable depth and stereo width |
+| Cinema | Films and stereo soundtracks | Stronger wall reflections and wider sides |
+
+Studio and Cinema keep the direct signal and send a band-limited copy through three mirrored pairs of measured ear responses. The reflected sound arrives after the original, with no feedback loop. This is a stereo room effect. It cannot decode Atmos or reconstruct missing game object positions.
+
+## First listen
+
+1. Download the ZIP, extract it and move Arcveil into Applications. Requires Apple Silicon and macOS 15 or newer. This early build is ad hoc signed and unnotarized. macOS may block the downloaded build. You can also build from source below.
+2. Quit other process-tap mixers. Start playback, click the waveform in the menu bar and use **+** beside each source. Allow system audio capture when macOS asks.
+3. For a game with its own headphone renderer, select **Arena**. For a music player, try **Studio** at 35% volume and 40% depth. Adjust to taste.
+4. The headphone button solos among connected sources. The link button releases one source. Pause releases all routes to macOS, which restores their original app volumes. Reconnect after relaunch.
+
+## Preview release
+
+The first build targets stereo floating-point output. Some browser processes may appear under a helper name and multiple tabs can share a source. The mixer does not record audio to disk or send it over the network. The app uses Core Audio process taps without a virtual driver.
+
+Offline tests cover 44.1, 48 and 96 kHz, direct timing, independent processing, block sizes, reflection decay, mute and peak bounds. Hardware routing and game compatibility still need live validation. No end-to-end latency claim is made.
+
+## Build and test
+
+Use the Swift compiler and macOS SDK from Xcode 26 or newer. No third-party packages are required.
+
+```sh
+bash build.sh
+open build/Arcveil.app
+swiftc -O Sources/Space.swift Sources/Reflection.swift Sources/EarData.swift Tests/Signal.swift -o build/check
+build/check
+```
+
+## Credits
+
+Arcveil source is released under [GPLv3](LICENSE). The measured responses come from [Bill Gardner and Keith Martin’s KEMAR data](https://sound.media.mit.edu/resources/KEMAR.html), copyright 1994 MIT Media Laboratory. See [NOTICE](NOTICE).

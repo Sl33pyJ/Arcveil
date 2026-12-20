@@ -1,0 +1,7 @@
+Arcveil by sl33py_builds. Source code licensed under GPL-3.0-only.
+
+Sources/EarData.swift contains diffuse-field equalized KEMAR measurements
+by Bill Gardner and Keith Martin, copyright 1994 MIT Media Laboratory.
+https://sound.media.mit.edu/resources/KEMAR.html
+The data is free to use with attribution to the authors in research or commercial applications.
+Source files from diffuse.zip at elevation 0, azimuths 30, 110 and 145 degrees.
