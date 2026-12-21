@@ -48,7 +48,6 @@ struct MenuOptions: View {
     @AppStorage("liveIcon") var live = false
     @AppStorage("ecoIcon") var eco = false
     @AppStorage("meters") var meters = true
-    @AppStorage("supportButton") var support = true
     @Environment(\.accessibilityReduceMotion) var reduced
     let names = ["Voice","Waveform","Headphones","Speakers","Sliders"]
     let icons = ["waveform.and.person.filled","waveform","headphones","hifispeaker.2","slider.horizontal.3"]
@@ -71,7 +70,6 @@ struct MenuOptions: View {
             }
             Divider()
             SettingSwitch("Source level meters",$meters,"Show a thin volume indicator underneath each linked app in the mixer.")
-            SettingSwitch("Coffee shortcut",$support,"Show the cup in the header. It opens the creator’s Ko-fi page in your browser.")
             Divider()
             Label("Quick controls",systemImage:"cursorarrow.click.2").font(.headline)
             Text("Right-click or Control-click Arcveil in the menu bar to open Settings, pause mixing, clear a solo or switch to compact mode.").font(.callout).fixedSize(horizontal:false,vertical:true)

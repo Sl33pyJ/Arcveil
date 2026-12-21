@@ -12,7 +12,7 @@ extension Panel {
                         Label(["Style","Audio","Menu","General"][i], systemImage:["paintpalette","waveform","menubar.rectangle","gearshape"][i])
                             .font(.callout.weight(.medium)).frame(maxWidth:.infinity).padding(.vertical,7)
                             .foregroundStyle(page == i ? ice : .white.opacity(0.76))
-                            .background(ice.opacity(page == i ? 0.16:0),in:Capsule())
+                            .background { if page == i { pill("tab") } }
                     }.buttonStyle(Bloom(color:ice)).accessibilityAddTraits(page == i ? .isSelected:[])
                 }
             }.padding(3).background(.black.opacity(0.18),in:Capsule())
@@ -52,9 +52,10 @@ extension Panel {
                 .font(.callout).foregroundStyle(.secondary)
             HStack(spacing:4) {
                 ForEach(Scene.allCases,id:\.rawValue) { scene in
-                    Button { mixer.defaults.mode = scene.rawValue } label: {
+                    Button { withAnimation(motion) { mixer.defaults.mode = scene.rawValue } } label: {
                         Text(scene.name).font(.callout).frame(maxWidth:.infinity).padding(.vertical,8)
-                            .background(ice.opacity(mixer.defaults.scene == scene ? 0.22:0.045),in:Capsule())
+                            .background(.white.opacity(0.045),in:Capsule())
+                            .background { if mixer.defaults.scene == scene { pill("mode") } }
                     }.buttonStyle(Bloom(color:ice)).accessibilityAddTraits(scene == mixer.defaults.scene ? .isSelected:[])
                 }
             }

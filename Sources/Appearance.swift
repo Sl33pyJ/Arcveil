@@ -93,6 +93,16 @@ struct Bloom: ButtonStyle {
     }
 }
 
+private struct SwitchPress: ButtonStyle {
+    let moves: Bool
+    func makeBody(configuration:Configuration) -> some View {
+        configuration.label
+            .scaleEffect(x:moves && configuration.isPressed ? 1.06:1,
+                         y:moves && configuration.isPressed ? 0.86:1,anchor:.center)
+            .animation(moves ? .snappy(duration:0.16):nil,value:configuration.isPressed)
+    }
+}
+
 struct CompactSwitch: ToggleStyle {
     let tint: Color
     @Environment(\.accessibilityReduceMotion) var reduced
@@ -101,12 +111,11 @@ struct CompactSwitch: ToggleStyle {
         Button {
             withAnimation(reduced || !animate ? nil : .snappy(duration:0.18)) { configuration.isOn.toggle() }
         } label: {
-            HStack {
-                configuration.label
-                Spacer()
-                Capsule().fill(configuration.isOn ? tint : .gray).frame(width:34,height:20)
-                    .overlay(Circle().fill(.white).padding(2).offset(x:configuration.isOn ? 7:-7))
-            }.contentShape(Rectangle())
-        }.buttonStyle(Bloom(color:tint)).accessibilityValue(configuration.isOn ? "On":"Off")
+            Capsule().fill(configuration.isOn ? tint : .gray).frame(width:34,height:20)
+                .overlay(Circle().fill(.white).padding(2).offset(x:configuration.isOn ? 7:-7))
+                .contentShape(Rectangle())
+        }.buttonStyle(SwitchPress(moves:animate && !reduced))
+            .frame(maxWidth:.infinity,alignment:.trailing)
+            .accessibilityValue(configuration.isOn ? "On":"Off")
     }
 }

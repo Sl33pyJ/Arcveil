@@ -69,7 +69,7 @@ struct Panel: View {
     @State var page = 0
     @State var tip: Tip? = nil
     @AppStorage("meters") var meters = true
-    @AppStorage("supportButton") var support = true
+    @Namespace var selection
     var motion: Animation? { reduced || !animate ? nil : .easeInOut(duration:0.19) }
     var body: some View {
         VStack(spacing:12) {
@@ -77,9 +77,9 @@ struct Panel: View {
                 Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:30,height:30)
                 Text(settings ? "Settings" : "Arcveil").font(.system(size:18,weight:.semibold,design:.rounded))
                 Spacer()
-                if support { IconAction(glyph:"cup.and.saucer",label:"Support sl33py_builds") {
+                IconAction(glyph:"cup.and.saucer",label:"Support sl33py_builds") {
                     NSWorkspace.shared.open(URL(string:"https://ko-fi.com/sl33pyt0ast")!)
-                } }
+                }
                 IconAction(glyph:mixer.paused ? "play.fill":"pause.fill",label:mixer.paused ? "Resume mixing":"Release all audio to macOS",active:mixer.paused) {
                     mixer.togglePause()
                 }
@@ -206,7 +206,7 @@ struct Panel: View {
                         mixer.update(id) { $0.mute.toggle() }
                     }
                     Fader(value:binding(id,\.volume),range:0...1,tint:tint).accessibilityLabel("Volume")
-                    Text(m.volume,format:.percent.precision(.fractionLength(0))).monospacedDigit().font(.caption).frame(width:36)
+                    percentage(m.volume).font(.caption).frame(width:36)
                     Info("App volume","Drag the slider to change this app’s level. The speaker mutes it without changing your Mac’s volume. Open the sliders for listening modes.")
                     IconAction(glyph:"slider.horizontal.3",label:"Room settings",active:expanded==id) {
                         withAnimation(motion) { expanded = expanded==id ? nil:id }
@@ -255,8 +255,20 @@ struct Panel: View {
             Text(name).frame(width:42,alignment:.leading)
             Info(name,name == "Depth" ? "Adds quiet reflections like sound bouncing off walls. Lower this if voices feel too far away." : name == "Width" ? "100% is the original stereo spread. Move right for more separation or left to bring sounds closer together." : "Sets how loud this app plays relative to your Mac’s volume. At 100% Arcveil applies no volume reduction.")
             Fader(value:value,range:range,tint:lilac).accessibilityLabel(name)
-            Text(value.wrappedValue,format:.percent.precision(.fractionLength(0))).monospacedDigit().frame(width:38)
+            percentage(value.wrappedValue).frame(width:38)
         }.font(.caption)
+    }
+    func pill(_ id:String) -> some View {
+        Capsule().fill(ice.opacity(0.17))
+            .overlay(Capsule().strokeBorder(ice.opacity(0.3),lineWidth:0.7))
+            .shadow(color:ice.opacity(bloom ? 0.22:0),radius:5)
+            .matchedGeometryEffect(id:id,in:selection)
+    }
+    func percentage(_ value:Double) -> some View {
+        Text(value,format:.percent.precision(.fractionLength(0)))
+            .monospacedDigit()
+            .contentTransition(motion == nil ? .identity : .numericText(value:value*100))
+            .animation(motion == nil ? nil : .easeOut(duration:0.105),value:Int((value*100).rounded()))
     }
     var appearanceOptions: some View {
         VStack(alignment:.leading,spacing:10) {
@@ -273,7 +285,7 @@ struct Panel: View {
                         Label(separate ? "Glass cards" : "Single surface",systemImage:separate ? "rectangle.grid.1x2":"rectangle")
                             .font(.callout.weight(.medium)).frame(maxWidth:.infinity).padding(.vertical,7)
                             .foregroundStyle(cards == separate ? ice:.secondary)
-                            .background(ice.opacity(cards == separate ? 0.16:0),in:Capsule())
+                            .background { if cards == separate { pill("layout") } }
                     }.buttonStyle(Bloom(color:ice)).accessibilityAddTraits(cards == separate ? .isSelected:[])
                 }
                 Info("Glass layout","Glass cards separates each app on its own blurred panel. Single surface uses one sheet of glass behind the entire mixer.")
@@ -282,7 +294,7 @@ struct Panel: View {
                 Label("Transparency",systemImage:"square.on.square")
                 Info("Transparency","Move right to see more of the desktop through Arcveil. Move left for better contrast. macOS Reduce Transparency overrides this.")
                 Spacer()
-                Text(1-strength,format:.percent.precision(.fractionLength(0))).monospacedDigit().foregroundStyle(ice)
+                percentage(1-strength).foregroundStyle(ice)
             }.font(.callout.weight(.medium))
             Fader(value:Binding(get:{1-strength},set:{ strength = 1-$0 }),range:0...1,tint:ice)
                 .accessibilityLabel("Menu transparency").disabled(solid)

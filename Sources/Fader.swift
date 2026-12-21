@@ -5,6 +5,9 @@ struct Fader: View {
     let range: ClosedRange<Double>
     let tint: Color
     @AppStorage("bloom") var bloom = true
+    @Environment(\.accessibilityReduceMotion) var reduced
+    @Environment(\.arcMotion) var animate
+    @GestureState private var dragging = false
     @FocusState private var focused: Bool
     @State private var hovering = false
     var body: some View {
@@ -16,10 +19,12 @@ struct Fader: View {
                 Capsule().fill(.white.opacity(0.13)).frame(height:4)
                 Capsule().fill(tint.gradient).frame(width:x+6,height:4)
                 Circle().fill(.white).frame(width:12,height:12)
+                    .scaleEffect(dragging && animate && !reduced ? 1.26:1)
+                    .animation(animate && !reduced ? .snappy(duration:0.14):nil,value:dragging)
                     .shadow(color:tint.opacity(bloom ? (hovering ? 0.8:0.25) : 0),radius:4).offset(x:x)
             }.frame(height:22).contentShape(Rectangle())
                 .onHover { hovering = $0 }
-                .gesture(DragGesture(minimumDistance:0).onChanged {
+                .gesture(DragGesture(minimumDistance:0).updating($dragging) { _,state,_ in state = true }.onChanged {
                     let f = max(0,min(1,($0.location.x-6)/length))
                     value = range.lowerBound + span*f
                 })
