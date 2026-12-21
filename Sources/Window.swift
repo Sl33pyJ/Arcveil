@@ -7,6 +7,41 @@ final class MixerWindow: NSPanel {
     override var canBecomeMain: Bool { false }
     var anchor: NSStatusBarButton?
     private var targetHeight: CGFloat = 0
+    private var startHeight: CGFloat = 0
+    private var resizeStart: CFTimeInterval = 0
+    private var duration: CFTimeInterval = 0.38
+    private var fadeFrom: CGFloat = 0
+    private var link: CADisplayLink?
+    private(set) var closing = false
+    private var moves: Bool {
+        (UserDefaults.standard.object(forKey:"animate") == nil || UserDefaults.standard.bool(forKey:"animate"))
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+    private func startFrames() {
+        guard link == nil else { return }
+        let clock = displayLink(target:self,selector:#selector(step))
+        link = clock
+        clock.add(to:.main,forMode:.common)
+    }
+    private func stopFrames() {
+        link?.invalidate()
+        link = nil
+    }
+    @objc private func step() {
+        let now = CACurrentMediaTime()
+        let t = min(1,max(0,(now-resizeStart)/duration))
+        // One clock moves the lower edge. The header and every control keep their
+        // natural size, and a reversal starts at the currently visible height.
+        let eased = t*t*(3-2*t)
+        let end:CGFloat = closing ? 18 : targetHeight
+        let height = startHeight + (end-startHeight)*eased
+        alphaValue = closing ? fadeFrom*(1-pow(t,5)) : fadeFrom+(1-fadeFrom)*min(1,t*3.5)
+        place(ceil(height))
+        if t >= 1 {
+            if closing { finishDismiss() }
+            else { stopFrames(); invalidateShadow() }
+        }
+    }
     private var monitor: Any?
     private var local: Any?
     private var content: NSHostingView<AnyView>?
@@ -24,11 +59,10 @@ final class MixerWindow: NSPanel {
         hidesOnDeactivate = false
         appearance = NSAppearance(named:.darkAqua)
         collectionBehavior = [.transient,.moveToActiveSpace,.fullScreenAuxiliary]
-        let view = Panel(mixer:mixer,settings:showSettings)
-            .fixedSize(horizontal:true,vertical:true)
-            .onGeometryChange(for:CGFloat.self) { $0.size.height } action: { [weak self] height in
-                DispatchQueue.main.async { self?.resize(height) }
-            }
+        animationBehavior = .none
+        let view = Panel(mixer:mixer,settings:showSettings,measure:{ [weak self] height in
+            DispatchQueue.main.async { self?.resize(height) }
+        })
         let host = NSHostingView(rootView:AnyView(view))
         host.sizingOptions = [.intrinsicContentSize]
         contentView = host
@@ -36,26 +70,56 @@ final class MixerWindow: NSPanel {
     }
     private func resize(_ height: CGFloat) {
         guard height > 0 else { return }
-        targetHeight = ceil(height)
+        let nextHeight = ceil(height)
+        guard nextHeight != targetHeight else { return }
+        targetHeight = nextHeight
+        guard !closing else { return }
+        startHeight = frame.height
+        fadeFrom = alphaValue
+        duration = min(0.39,0.24+abs(targetHeight-startHeight)*0.00045)
+        if isVisible && moves && !closing {
+            resizeStart = CACurrentMediaTime()
+            startFrames()
+        } else {
+            resizeStart = 0
+            place(targetHeight)
+        }
+    }
+    private func place(_ height: CGFloat) {
         guard let button = anchor, let bar = button.window, let screen = bar.screen ?? NSScreen.main else { return }
         let rect = bar.convertToScreen(button.convert(button.bounds,to:nil))
         let area = screen.visibleFrame
         // AppKit can leave the status item off screen during the first layout pass.
         let top = (rect.minY >= area.minY + targetHeight + 5 ? min(area.maxY,rect.minY) : area.maxY)-5
         let x = min(max(area.minX+6,round(rect.midX-195)),area.maxX-396)
-        let next = NSRect(x:x,y:top-targetHeight,width:390,height:targetHeight)
-        if frame != next { setFrame(next,display:true); invalidateShadow() }
+        let next = NSRect(x:x,y:top-height,width:390,height:height)
+        if frame != next { setFrame(next,display:false) }
     }
     func present(_ button: NSStatusBarButton) {
         anchor = button
         mixer.showMeters(true)
-        resize(content?.fittingSize.height ?? 220)
+        let reversing = closing
+        closing = false
+        ignoresMouseEvents = false
+        stopFrames()
+        resizeStart = 0
+        targetHeight = ceil(content?.fittingSize.height ?? 220)
+        startHeight = reversing ? frame.height : 18
+        fadeFrom = reversing ? alphaValue : 0
+        alphaValue = moves ? fadeFrom:1
+        place(moves ? startHeight : targetHeight)
+        content?.layoutSubtreeIfNeeded()
         makeKeyAndOrderFront(nil)
         button.highlight(true)
+        if moves {
+            duration = reversing ? 0.30 : 0.38
+            resizeStart = CACurrentMediaTime()
+            startFrames()
+        }
         for delay in [0.08,0.3] {
             DispatchQueue.main.asyncAfter(deadline:.now()+delay) { [weak self] in
                 guard let self, self.isVisible else { return }
-                self.resize(self.targetHeight)
+                if self.link == nil { self.place(self.targetHeight) }
             }
         }
         if monitor == nil {
@@ -68,12 +132,26 @@ final class MixerWindow: NSPanel {
             }
         }
     }
-    func dismiss() {
+    private func finishDismiss() {
+        stopFrames()
         orderOut(nil)
-        anchor?.highlight(false)
+        closing = false
+        alphaValue = 1
         mixer.showMeters(false)
+    }
+    func dismiss(immediate:Bool = false) {
+        anchor?.highlight(false)
         if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
         if let local { NSEvent.removeMonitor(local); self.local = nil }
+        guard !immediate && moves && isVisible else { finishDismiss(); return }
+        guard !closing else { return }
+        closing = true
+        ignoresMouseEvents = true
+        fadeFrom = alphaValue
+        startHeight = frame.height
+        duration = 0.29
+        resizeStart = CACurrentMediaTime()
+        startFrames()
     }
     override func cancelOperation(_ sender: Any?) { dismiss() }
 }

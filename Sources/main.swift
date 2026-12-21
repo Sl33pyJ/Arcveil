@@ -27,7 +27,7 @@ import SwiftUI
     lazy var shortcuts = QuickMenu(mixer) { [weak self] settings in
         DispatchQueue.main.async {
             guard let self, let button = self.item.button else { return }
-            self.panel.dismiss()
+            self.panel.dismiss(immediate:true)
             self.panel = MixerWindow(mixer:self.mixer,showSettings:settings)
             self.panel.present(button)
         }
@@ -37,11 +37,11 @@ import SwiftUI
         guard let button = item.button else { return }
         if let event = NSApp.currentEvent, event.type == .rightMouseUp ||
             (event.type == .leftMouseUp && event.modifierFlags.contains(.control)) {
-            panel.dismiss()
+            panel.dismiss(immediate:true)
             shortcuts.make().popUp(positioning:nil,at:NSPoint(x:0,y:button.bounds.maxY+3),in:button)
             return
         }
-        if panel.isVisible { panel.dismiss() } else { panel.present(button) }
+        if panel.isVisible && !panel.closing { panel.dismiss() } else { panel.present(button) }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !panel.isVisible { toggle() }

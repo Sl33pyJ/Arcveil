@@ -80,26 +80,68 @@ extension EnvironmentValues {
     @Entry var arcMotion: Bool = true
 }
 
-struct Bloom: ButtonStyle {
-    @AppStorage("bloom") var bloom = true
-    let color: Color
-    @Environment(\.accessibilityReduceMotion) var reduced
-    @Environment(\.arcMotion) var animate
-    func makeBody(configuration:Configuration) -> some View {
-        configuration.label
-            .shadow(color:color.opacity(bloom && configuration.isPressed ? 0.9:0),radius:8)
-            .scaleEffect(configuration.isPressed && !reduced && animate ? 0.94:1)
-            .animation(reduced || !animate ? nil:.snappy(duration:0.19),value:configuration.isPressed)
+// A single stationary texture keeps the light soft without flicker or a rendering timer.
+struct Grain: View {
+    private static let tile: CGImage = {
+        var seed: UInt32 = 92831
+        let pixels = (0..<16384).map { _ -> UInt8 in
+            seed = seed &* 1664525 &+ 1013904223
+            return UInt8(seed >> 24)
+        }
+        let source = CGDataProvider(data:Data(pixels) as CFData)!
+        return CGImage(width:128,height:128,bitsPerComponent:8,bitsPerPixel:8,bytesPerRow:128,
+                       space:CGColorSpaceCreateDeviceGray(),bitmapInfo:[],provider:source,
+                       decode:nil,shouldInterpolate:false,intent:.defaultIntent)!
+    }()
+    var body: some View {
+        Image(decorative:Self.tile,scale:2).resizable(resizingMode:.tile)
+            .interpolation(.none).allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
-private struct SwitchPress: ButtonStyle {
-    let moves: Bool
+struct Halo: View {
+    let color:Color
+    var pressed:Bool
+    var body: some View {
+        RoundedRectangle(cornerRadius:14,style:.continuous)
+            .fill(color.opacity(pressed ? 0.30:0.16))
+            .blur(radius:8)
+            .overlay {
+                Grain().opacity(0.055).mask(RoundedRectangle(cornerRadius:14).blur(radius:6))
+            }
+            .padding(-4).allowsHitTesting(false)
+    }
+}
+
+private struct LitControl: ViewModifier {
+    let color: Color
+    let pressed: Bool
+    var isSwitch: Bool
+    @State private var hovering = false
+    @AppStorage("bloom") var bloom = true
+    @Environment(\.accessibilityReduceMotion) var reduced
+    @Environment(\.arcMotion) var animate
+    @Environment(\.isEnabled) var enabled
+    func body(content: Content) -> some View {
+        let moves = animate && !reduced
+        let lit = enabled && bloom && (hovering || pressed)
+        content
+            .background { if lit { Halo(color:color,pressed:pressed).transition(.opacity) } }
+            .shadow(color:color.opacity(lit ? (pressed ? 0.54:0.29):0),radius:5)
+            .brightness(lit ? (pressed ? 0.09:0.045):0)
+            .scaleEffect(x:moves && pressed ? (isSwitch ? 1.055:0.97):1,
+                         y:moves && pressed ? (isSwitch ? 0.89:0.97):1)
+            .animation(moves ? .easeOut(duration:hovering ? 0.145:0.23):nil,value:hovering)
+            .animation(moves ? .snappy(duration:pressed ? 0.10:0.24,extraBounce:0):nil,value:pressed)
+            .onHover { hovering = $0 }
+    }
+}
+
+struct Bloom: ButtonStyle {
+    let color: Color
+    var isSwitch = false
     func makeBody(configuration:Configuration) -> some View {
-        configuration.label
-            .scaleEffect(x:moves && configuration.isPressed ? 1.06:1,
-                         y:moves && configuration.isPressed ? 0.86:1,anchor:.center)
-            .animation(moves ? .snappy(duration:0.16):nil,value:configuration.isPressed)
+        configuration.label.modifier(LitControl(color:color,pressed:configuration.isPressed,isSwitch:isSwitch))
     }
 }
 
@@ -114,8 +156,37 @@ struct CompactSwitch: ToggleStyle {
             Capsule().fill(configuration.isOn ? tint : .gray).frame(width:34,height:20)
                 .overlay(Circle().fill(.white).padding(2).offset(x:configuration.isOn ? 7:-7))
                 .contentShape(Rectangle())
-        }.buttonStyle(SwitchPress(moves:animate && !reduced))
+        }.buttonStyle(Bloom(color:tint,isSwitch:true))
             .frame(maxWidth:.infinity,alignment:.trailing)
             .accessibilityValue(configuration.isOn ? "On":"Off")
+    }
+}
+
+
+// The moving mask reveals the next page from the toolbar without scaling text.
+private struct Unroll: ViewModifier, Animatable {
+    var progress: CGFloat
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+    func body(content: Content) -> some View {
+        content.mask {
+            GeometryReader { geo in
+                let h = geo.size.height
+                let edge = (h + 22) * progress
+                VStack(spacing:0) {
+                    Rectangle().frame(height:max(0,edge-22))
+                    LinearGradient(colors:[.white,.clear],startPoint:.top,endPoint:.bottom)
+                        .frame(height:22)
+                }.offset(y:min(0,edge-22))
+            }
+        }
+    }
+}
+
+extension AnyTransition {
+    static var unroll: AnyTransition {
+        .modifier(active:Unroll(progress:0),identity:Unroll(progress:1))
     }
 }

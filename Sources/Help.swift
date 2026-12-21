@@ -12,6 +12,7 @@ extension EnvironmentValues {
 struct Info: View {
     @AppStorage("showInfo") var enabled = true
     @Environment(\.showTip) var show
+    @AppStorage("palette") var palette = Palette.arc
     let tip: Tip
     init(_ title:String,_ detail:String) { tip = Tip(title:title,detail:detail) }
     var body: some View {
@@ -19,7 +20,7 @@ struct Info: View {
             Button { show.wrappedValue = tip } label: {
                 Image(systemName:"info.circle").font(.system(size:12,weight:.medium))
                     .foregroundStyle(.white.opacity(0.7)).frame(width:18,height:18).contentShape(Rectangle())
-            }.buttonStyle(.plain).help(tip.detail).accessibilityLabel("About " + tip.title)
+            }.buttonStyle(Bloom(color:palette.accent)).help(tip.detail).accessibilityLabel("About " + tip.title)
         }
     }
 }

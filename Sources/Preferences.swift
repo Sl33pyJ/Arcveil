@@ -32,7 +32,7 @@ extension Panel {
             default: appearanceOptions
             }
         }.frame(maxWidth:.infinity,alignment:.leading).padding(12)
-        .id(page).transition(.opacity)
+        .id(page).transition(reveal)
     }
 
     var audioOptions: some View {
@@ -98,7 +98,7 @@ struct GeneralOptions: View {
                 Button("GitHub") { NSWorkspace.shared.open(URL(string:"https://github.com/Sl33pyJ/Arcveil")!) }.buttonStyle(Bloom(color:tint)).foregroundStyle(tint)
                 Button("Updates") { NSWorkspace.shared.open(URL(string:"https://github.com/Sl33pyJ/Arcveil/releases")!) }.buttonStyle(Bloom(color:tint)).foregroundStyle(tint)
                 Spacer()
-                Button("Quit Arcveil") { NSApp.terminate(nil) }.keyboardShortcut("q")
+                Button("Quit Arcveil") { NSApp.terminate(nil) }.buttonStyle(Bloom(color:tint)).keyboardShortcut("q")
             }
         }
     }

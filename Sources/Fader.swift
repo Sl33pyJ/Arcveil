@@ -21,7 +21,10 @@ struct Fader: View {
                 Circle().fill(.white).frame(width:12,height:12)
                     .scaleEffect(dragging && animate && !reduced ? 1.26:1)
                     .animation(animate && !reduced ? .snappy(duration:0.14):nil,value:dragging)
-                    .shadow(color:tint.opacity(bloom ? (hovering ? 0.8:0.25) : 0),radius:4).offset(x:x)
+                    .background { if bloom && (hovering || dragging) { Halo(color:tint,pressed:dragging) } }
+                    .shadow(color:tint.opacity(bloom ? (hovering ? 0.7:0.22) : 0),radius:5)
+                    .animation(animate && !reduced ? .easeOut(duration:0.17):nil,value:hovering)
+                    .offset(x:x)
             }.frame(height:22).contentShape(Rectangle())
                 .onHover { hovering = $0 }
                 .gesture(DragGesture(minimumDistance:0).updating($dragging) { _,state,_ in state = true }.onChanged {
