@@ -38,6 +38,21 @@ import Foundation
             precondition(direct.suffix(count).elementsEqual(input.suffix(count)), "Direct must settle exactly")
             music.controls.store(Mix(mode:3).packed(silent:true),ordering:.relaxed)
             precondition(run(music,input).suffix(1000).allSatisfy { $0==0 })
+            let empty = [Float](repeating:0,count:2*count)
+            let clean = Space(rate:rate,mix:Mix(mode:2,volume:1))
+            _ = run(clean,input)
+            clean.controls.store(Mix(mode:0,volume:1).packed(silent:false),ordering:.relaxed)
+            _ = run(clean,input)
+            clean.controls.store(Mix(mode:2,volume:1).packed(silent:false),ordering:.relaxed)
+            precondition(run(clean,empty).allSatisfy { $0 == 0 }, "A dormant room must not replay old stereo samples")
+            let neutral = Space(rate:rate,mix:Mix(mode:2,volume:1,depth:0,width:1))
+            precondition(run(neutral,input)==input)
+            let wide = Space(rate:rate,mix:Mix(mode:2,volume:1,depth:0,width:1.3))
+            let mono = input.indices.map { input[$0 & ~1] }
+            precondition(run(wide,mono)==mono)
+            precondition(run(wide,input) != input)
+            let bad = [Float](repeating:.nan,count:count*2)
+            precondition(run(wide,bad).allSatisfy { $0.isFinite })
             print("Passed at",rate,"Hz. Studio milliseconds per second",ms)
         }
     }

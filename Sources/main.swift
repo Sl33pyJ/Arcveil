@@ -2,36 +2,39 @@ import CoreAudio
 import AppKit
 import SwiftUI
 
-@MainActor final class Delegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+@MainActor final class Delegate: NSObject, NSApplicationDelegate {
     let mixer = Mixer()
-    let pop = NSPopover()
+    lazy var panel = MixerWindow(mixer:mixer)
     var item: NSStatusItem!
     func applicationDidFinishLaunching(_ notification: Notification) {
         item = NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName:"waveform.path",accessibilityDescription:"Arcveil")
+        updateIcon()
+        NotificationCenter.default.addObserver(self,selector:#selector(updateIcon),name:UserDefaults.didChangeNotification,object:nil)
+        if item.button?.image == nil { item.button?.image = NSImage(systemSymbolName:"waveform",accessibilityDescription:"Arcveil") }
         item.button?.toolTip = "Arcveil"
         item.button?.target = self
         item.button?.action = #selector(toggle)
-        pop.behavior = .transient
-        pop.delegate = self
-        pop.appearance = NSAppearance(named:.darkAqua)
-        let controller = NSHostingController(rootView:Panel(mixer:mixer))
-        controller.sizingOptions = [.preferredContentSize]
-        pop.contentViewController = controller
         mixer.start()
-        if !UserDefaults.standard.bool(forKey:"welcomed") {
+        if !UserDefaults.standard.bool(forKey:"welcomed") || CommandLine.arguments.contains("--show") {
             UserDefaults.standard.set(true,forKey:"welcomed")
             toggle()
         }
     }
+    private var currentSymbol = ""
+    @objc func updateIcon() {
+        let name = UserDefaults.standard.string(forKey:"menuSymbol") ?? "waveform.and.person.filled"
+        guard name != currentSymbol else { return }
+        currentSymbol = name
+        item.button?.image = NSImage(systemSymbolName:name,accessibilityDescription:"Arcveil") ?? NSImage(systemSymbolName:"waveform",accessibilityDescription:"Arcveil")
+    }
     @objc func toggle() {
         guard let button = item.button else { return }
-        if pop.isShown { pop.performClose(nil); return }
-        mixer.refresh()
-        mixer.showMeters(true)
-        pop.show(relativeTo:button.bounds,of:button,preferredEdge:.minY)
+        if panel.isVisible { panel.dismiss() } else { panel.present(button) }
     }
-    func popoverDidClose(_ notification:Notification) { mixer.showMeters(false) }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !panel.isVisible { toggle() }
+        return true
+    }
     func applicationWillTerminate(_ notification:Notification) { mixer.shutdown() }
 }
 
@@ -52,7 +55,7 @@ if CommandLine.arguments.contains("--live-check") {
     mixer.selected = ["music","game"]
     mixer.mixes = ["game":Mix(mode:1,volume:0.87),"music":Mix(mode:2,volume:0.36)]
     mixer.levels = ["game":0.76,"music":0.31]
-    let panel = Panel(mixer:mixer,expanded:"music",settings:CommandLine.arguments.contains("--settings")).environment(\.colorScheme,.dark).background(Color.black).clipShape(RoundedRectangle(cornerRadius:22))
+    let panel = Panel(mixer:mixer,expanded:"music",settings:CommandLine.arguments.contains("--settings"),page:CommandLine.arguments.contains("--audio") ? 1:CommandLine.arguments.contains("--general") ? 2:0).environment(\.colorScheme,.dark).background(LinearGradient(colors:[Color(white:0.36),Color(white:0.12)],startPoint:.topLeading,endPoint:.bottomTrailing)).clipShape(RoundedRectangle(cornerRadius:22))
     let renderer = ImageRenderer(content:panel)
     renderer.scale = 2
     if let image = renderer.cgImage {

@@ -18,9 +18,11 @@ A native menu bar mixer for Apple Silicon Macs, made by **sl33py_builds**.
 
 ## Choose your glass
 
-Open the gear to switch between Glass cards and Single surface, adjust tint, or hide the output header in compact mode. Choose Arcveil, Gruvbox, Catppuccin Mocha, Nord, Dracula, Tokyo Night, Solarized Dark or Rosé Pine. Native Liquid Glass requires macOS 26 or newer. Earlier versions use a translucent material.
+Open the gear to switch between Glass cards and Single surface, adjust menu transparency (right makes it clearer), or hide the output header in compact mode. Choose Arcveil, Gruvbox, Catppuccin Mocha, Nord, Dracula, Tokyo Night, Solarized Dark or Rosé Pine. Native Liquid Glass requires macOS 26 or newer. Earlier versions use a translucent material. macOS Reduce Transparency overrides the slider. Focus a slider and use the arrow keys for one-percent steps.
 
 <img src="Art/Appearance.png" width="350" alt="Catppuccin Mocha theme and single surface layout settings">
+
+In **Style**, toggle compact mode, glow and animation independently. **Audio** sets the mode, volume and room controls for newly linked apps. Existing mixes keep their own settings. **General** includes login startup, menu bar icons, keyboard help, release links and Quit.
 
 ## One output, separate mixes
 

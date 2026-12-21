@@ -60,6 +60,7 @@ enum Hardware {
             }
             apps[key]?.processes.append(id)
         }
+        for key in apps.keys { apps[key]?.processes.sort() }
         return apps.values.sorted { $0.name < $1.name }
     }
 }
@@ -115,6 +116,17 @@ final class Route {
             },"Audio callback")
             try check(AudioDeviceStart(aggregate,token),"Playback")
         } catch { stop(); throw error }
+    }
+    private var lastBlocks = 0
+    private var lastAdvance = ProcessInfo.processInfo.systemUptime
+    func stalled() -> Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        let count = engine.blocks.load(ordering:.relaxed)
+        if count != lastBlocks {
+            lastBlocks = count
+            lastAdvance = now
+        }
+        return now-lastAdvance > 3
     }
     func stop() {
         if let token {

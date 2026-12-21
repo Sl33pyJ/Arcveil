@@ -1,6 +1,10 @@
 import SwiftUI
 
-struct Field: View {
+struct Field: View, Animatable {
+    var animatableData: CGFloat {
+        get { intensity }
+        set { intensity = newValue }
+    }
     var color: Color
     var secondary: Color
     var intensity: CGFloat
@@ -24,6 +28,9 @@ struct Field: View {
 }
 
 struct IconAction: View {
+    @Environment(\.arcMotion) var animate
+    @AppStorage("bloom") var bloom = true
+    @Environment(\.accessibilityReduceMotion) var reduced
     @AppStorage("palette") var palette = Palette.arc
     let glyph: String
     let label: String
@@ -32,12 +39,14 @@ struct IconAction: View {
     @State private var hover = false
     var body: some View {
         Button(action:action) {
-            Image(systemName:glyph).font(.system(size:13,weight:.medium))
+            Image(systemName:glyph).font(.system(size:13,weight:.semibold)).symbolRenderingMode(.hierarchical)
                 .foregroundStyle(active ? palette.accent : .white.opacity(hover ? 1:0.77))
                 .frame(width:28,height:28)
-                .background(.white.opacity(hover ? 0.15 : active ? 0.08:0),in:Circle())
+                .background(palette.accent.opacity(hover ? 0.19 : active ? 0.11:0),in:Circle())
+                .shadow(color:palette.accent.opacity(bloom ? (hover ? 0.72 : active ? 0.52:0) : 0),radius:6)
+                .animation(reduced || !animate ? nil:.easeOut(duration:0.14),value:hover)
                 .contentShape(Circle())
-        }.buttonStyle(.plain).help(label).accessibilityLabel(label)
+        }.buttonStyle(Bloom(color:palette.accent)).help(label).accessibilityLabel(label)
         .onHover { hover = $0 }
     }
 }
@@ -52,28 +61,31 @@ struct Panel: View {
     @Environment(\.accessibilityReduceTransparency) var solid
     var ice: Color { palette.accent }
     var lilac: Color { palette.second }
-    var glassTint: Color { palette.base.opacity(0.2+strength*0.7) }
+    var glassTint: Color { palette.base.opacity(0.09+strength*0.34) }
     @AppStorage("compact") var compact = false
     @Environment(\.accessibilityReduceMotion) var reduced
-    var motion: Animation? { reduced ? nil : .snappy(duration:0.24) }
+    @AppStorage("bloom") var bloom = true
+    @AppStorage("animate") var animate = true
+    @State var page = 0
+    var motion: Animation? { reduced || !animate ? nil : .easeInOut(duration:0.19) }
     var body: some View {
         VStack(spacing:12) {
             HStack(spacing:3) {
                 Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:30,height:30)
-                Text("Arcveil").font(.system(size:18,weight:.semibold,design:.rounded))
+                Text(settings ? "Settings" : "Arcveil").font(.system(size:18,weight:.semibold,design:.rounded))
                 Spacer()
                 IconAction(glyph:"cup.and.saucer",label:"Support sl33py_builds") {
                     NSWorkspace.shared.open(URL(string:"https://ko-fi.com/sl33pyt0ast")!)
                 }
                 IconAction(glyph:mixer.paused ? "play.fill":"pause.fill",label:mixer.paused ? "Resume mixing":"Release all audio to macOS",active:mixer.paused) {
-                    mixer.paused.toggle(); mixer.refresh()
+                    mixer.togglePause()
                 }
-                IconAction(glyph:settings ? "xmark":"gearshape",label:settings ? "Close settings":"Settings",active:settings) {
+                IconAction(glyph:settings ? "chevron.backward":"gearshape.fill",label:settings ? "Close settings":"Settings",active:settings) {
                     withAnimation(motion) { settings.toggle() }
                 }
             }
             if settings {
-                preferences
+                preferences.transition(.opacity)
             } else {
                 if !compact {
                     HStack {
@@ -83,8 +95,9 @@ struct Panel: View {
                                 .help(mixer.output)
                         }
                         Spacer(minLength:0)
-                        Field(color:ice,secondary:lilac,intensity:reduced ? 0:CGFloat(mixer.levels.values.max() ?? 0))
-                            .frame(width:114,height:50)
+                        Field(color:ice,secondary:lilac,intensity:reduced || !animate ? 0:CGFloat(mixer.levels.values.max() ?? 0))
+                            .frame(width:108,height:46)
+                            .animation(reduced || !animate ? nil:.linear(duration:0.065),value:mixer.levels)
                     }.padding(.horizontal,13).padding(.vertical,4)
                     .background(LinearGradient(colors:[ice.opacity(0.12),lilac.opacity(0.09)],startPoint:.leading,endPoint:.trailing),in:RoundedRectangle(cornerRadius:16))
                 }
@@ -93,10 +106,11 @@ struct Panel: View {
                 }
                 HStack {
                     Text("Sources").font(.headline)
+                    if compact { Text(mixer.output).font(.caption).lineLimit(1).foregroundStyle(.secondary) }
                     Spacer()
                     if mixer.solo != nil {
-                        Button("Clear solo") { mixer.solo = nil; mixer.sync() }.buttonStyle(.plain).foregroundStyle(ice)
-                    } else { Text(mixer.paused ? "Paused" : mixer.selected.isEmpty ? "Click + to connect" : "\(mixer.selected.count) connected").foregroundStyle(.secondary).font(.caption) }
+                        Button("Clear solo") { mixer.toggleSolo(nil) }.buttonStyle(.plain).foregroundStyle(ice)
+                    } else { Text(mixer.paused ? "Paused" : mixer.apps.isEmpty ? "Idle" : mixer.selected.isEmpty ? "Click + to connect" : "\(mixer.selected.count) connected").foregroundStyle(.secondary).font(.caption) }
                 }.padding(.horizontal,4)
                 if mixer.apps.isEmpty {
                     VStack(spacing:7) {
@@ -106,24 +120,34 @@ struct Panel: View {
                     }.padding(.vertical,20)
                 } else {
                     if mixer.apps.count > 2 {
-                        ScrollView { rows }.frame(height:330)
+                        ScrollViewReader { reader in
+                            ScrollView { rows.padding(.vertical,4) }.frame(height:340)
+                                .onChange(of:expanded) { _, id in
+                                    if let id { withAnimation(motion) { reader.scrollTo(id,anchor:.center) } }
+                                }
+                        }
                     } else { rows }
                 }
             }
-        }.padding(15).frame(width:390)
+        }.padding(15).frame(width:390).foregroundStyle(.white)
         .background {
             ZStack {
                 if solid { palette.base }
                 else {
-                    palette.base.opacity(0.32+0.62*strength)
+                    palette.base.opacity(0.37+0.63*strength)
                     LinearGradient(colors:[ice.opacity(0.12),.clear,lilac.opacity(0.11)],startPoint:.topLeading,endPoint:.bottomTrailing)
                 }
             }
         }
-        .modifier(Glass(tint:glassTint,radius:20,enabled:!cards))
+        .modifier(Glass(tint:glassTint,radius:22,enabled:!cards))
+        .background { if cards && !solid && !mixer.preview { Backdrop() } }
+        .clipShape(RoundedRectangle(cornerRadius:22,style:.continuous))
+        .overlay(RoundedRectangle(cornerRadius:22,style:.continuous).strokeBorder(LinearGradient(colors:[.white.opacity(0.38),.white.opacity(0.07),ice.opacity(0.22)],startPoint:.topLeading,endPoint:.bottomTrailing)))
         .animation(motion,value:palette)
         .animation(motion,value:cards)
-        .preferredColorScheme(.dark).tint(ice)
+        .animation(motion,value:compact)
+        .animation(motion,value:mixer.apps.map(\.id))
+        .environment(\.arcMotion,animate).preferredColorScheme(.dark).tint(ice)
     }
     var rows: some View {
         VStack(spacing:7) {
@@ -145,17 +169,17 @@ struct Panel: View {
                     Button(m.scene.name) { withAnimation(motion) { expanded = expanded == id ? nil : id } }
                         .buttonStyle(.plain).foregroundStyle(tint).font(.caption.bold())
                         .padding(.horizontal,9).padding(.vertical,5).background(tint.opacity(0.12),in:Capsule())
-                    IconAction(glyph:"headphones",label:"Solo connected sources",active:mixer.solo==id) {
-                        mixer.solo = mixer.solo==id ? nil:id; mixer.sync()
+                    IconAction(glyph:"headphones",label:mixer.solo==id ? "Clear solo":"Solo \(app.name)",active:mixer.solo==id) {
+                        mixer.toggleSolo(id)
                     }
                 }
-                IconAction(glyph:linked ? "link":"plus",label:linked ? "Disconnect":"Connect to mixer",active:linked) {
+                IconAction(glyph:linked ? "link.circle.fill":"plus.circle",label:linked ? "Disconnect":"Connect to mixer",active:linked) {
                     withAnimation(motion) { mixer.toggle(id); expanded = linked ? nil:id }
                 }
             }
             if linked {
                 HStack(spacing:8) {
-                    IconAction(glyph:m.mute ? "speaker.slash.fill":"speaker.wave.2",label:"Mute \(app.name)",active:m.mute) {
+                    IconAction(glyph:m.mute ? "speaker.slash.fill":"speaker.wave.2",label:m.mute ? "Unmute \(app.name)":"Mute \(app.name)",active:m.mute) {
                         mixer.update(id) { $0.mute.toggle() }
                     }
                     Fader(value:binding(id,\.volume),range:0...1,tint:tint).accessibilityLabel("Volume")
@@ -178,8 +202,10 @@ struct Panel: View {
                                     Text(scene.name).font(.caption.weight(.medium))
                                 }.frame(maxWidth:.infinity).padding(.vertical,7)
                                     .foregroundStyle(scene==m.scene ? tint:.white.opacity(0.72))
-                                    .background(tint.opacity(scene==m.scene ? 0.16:0.04),in:RoundedRectangle(cornerRadius:10))
-                            }.buttonStyle(.plain)
+                                    .background(tint.opacity(scene==m.scene ? 0.19:0.045),in:RoundedRectangle(cornerRadius:10))
+                                    .overlay(RoundedRectangle(cornerRadius:10).strokeBorder(tint.opacity(scene==m.scene ? 0.42:0)))
+                                    .shadow(color:tint.opacity(bloom && scene==m.scene ? 0.48:0),radius:6)
+                            }.buttonStyle(Bloom(color:tint)).accessibilityAddTraits(scene==m.scene ? .isSelected:[])
                         }
                     }
                     Text(m.scene.hint).font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading).fixedSize(horizontal:false,vertical:true)
@@ -189,10 +215,10 @@ struct Panel: View {
                     }
                 }
             }
-        }.padding(compact ? 6:10)
+        }.padding(compact ? 7:11)
         .modifier(Glass(tint:glassTint,radius:15,enabled:cards))
         .overlay(alignment:.bottom) { if !cards { Divider() } }
-        .overlay(RoundedRectangle(cornerRadius:15).stroke(tint.opacity(expanded==id && linked ? 0.34:(cards ? 0.1:0))))
+        .overlay(RoundedRectangle(cornerRadius:15).stroke(tint.opacity(expanded==id && linked ? 0.38:(cards ? 0.15:0))))
     }
     func binding(_ id:String,_ key:WritableKeyPath<Mix,Double>)->Binding<Double> {
         Binding(get:{mixer.mix(id)[keyPath:key]},set:{ v in mixer.update(id) { $0[keyPath:key] = v } })
@@ -204,7 +230,7 @@ struct Panel: View {
             Text(value.wrappedValue,format:.percent.precision(.fractionLength(0))).monospacedDigit().frame(width:38)
         }.font(.caption)
     }
-    var preferences: some View {
+    var appearanceOptions: some View {
         VStack(alignment:.leading,spacing:10) {
             HStack {
                 Text("Appearance").font(.headline)
@@ -219,32 +245,22 @@ struct Panel: View {
                             .font(.callout.weight(.medium)).frame(maxWidth:.infinity).padding(.vertical,7)
                             .foregroundStyle(cards == separate ? ice:.secondary)
                             .background(ice.opacity(cards == separate ? 0.16:0),in:Capsule())
-                    }.buttonStyle(.plain).accessibilityAddTraits(cards == separate ? .isSelected:[])
+                    }.buttonStyle(Bloom(color:ice)).accessibilityAddTraits(cards == separate ? .isSelected:[])
                 }
             }.padding(3).background(.black.opacity(0.18),in:Capsule())
-            adjust("Tint",$strength,0...1)
-            Button {
-                withAnimation(motion) { compact.toggle() }
-            } label: {
-                HStack {
-                    Text("Compact mixer")
-                    Spacer()
-                    Capsule().fill(compact ? ice : .gray).frame(width:34,height:20)
-                        .overlay(Circle().fill(.white).padding(2).offset(x:compact ? 7:-7))
-                }.contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityValue(compact ? "On":"Off")
-            Divider()
-            Text("Game + music").font(.headline)
-            Text("Use Arena for games with headphone audio and Studio for music. Solo affects connected sources only.").font(.callout)
-
-            Text("Connected apps rejoin when playing. Use the link icon to forget a connection.").font(.callout)
-            Divider()
             HStack {
-                Text("Arcveil 0.2 · sl33py_builds").font(.caption)
+                Label("Transparency",systemImage:"square.on.square")
                 Spacer()
-                Button("GitHub") { NSWorkspace.shared.open(URL(string:"https://github.com/Sl33pyJ/Arcveil")!) }.buttonStyle(.plain).foregroundStyle(ice)
-                Button("Quit") { NSApp.terminate(nil) }.keyboardShortcut("q")
-            }
-        }.fixedSize(horizontal:false,vertical:true).padding(10).modifier(Glass(tint:glassTint,radius:16,enabled:cards))
+                Text(1-strength,format:.percent.precision(.fractionLength(0))).monospacedDigit().foregroundStyle(ice)
+            }.font(.callout.weight(.medium))
+            Fader(value:Binding(get:{1-strength},set:{ strength = 1-$0 }),range:0...1,tint:ice)
+                .accessibilityLabel("Menu transparency").disabled(solid)
+            if solid { Text("Reduce Transparency is on in macOS.").font(.caption) }
+            Toggle("Compact mixer", isOn:$compact).toggleStyle(CompactSwitch(tint:ice))
+            Toggle("Button glow",isOn:$bloom).toggleStyle(CompactSwitch(tint:ice))
+            Toggle("Animations",isOn:$animate).toggleStyle(CompactSwitch(tint:ice))
+                .disabled(reduced)
+            if reduced { Text("Reduce Motion is on in macOS.").font(.caption) }
+        }
     }
 }

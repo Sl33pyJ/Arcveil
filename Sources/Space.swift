@@ -32,6 +32,7 @@ final class Space: @unchecked Sendable {
     let peak = Atomic<UInt32>(0)
     let blocks = Atomic<Int>(0)
     let incompatible = Atomic<Bool>(false)
+    private var limiting: Float = 1
     private let ring: UnsafeMutablePointer<Float>
     private let mask = 16383
     private let wall, back, ceiling, near: Int
@@ -87,28 +88,35 @@ final class Space: @unchecked Sendable {
                     room = 0; cross = 0; spread = 1
                     ring.update(repeating: 0, count: 65536)
                     bassL = 0; bassR = 0; upperL = 0; upperR = 0; shadeL = 0; shadeR = 0
+                } else {
+                    bassL += low*(l-bassL); bassR += low*(r-bassR)
+                    upperL += high*(l-upperL); upperR += high*(r-upperR)
+                    ring[cursor] = upperL-bassL
+                    right[cursor] = upperR-bassR
+                    let side = ((l-bassL)-(r-bassR))*0.5*(spread-1)
+                    ring[cursor+16384] = ring[cursor]; right[cursor+16384] = right[cursor]
+                    let n = (cursor-near)&mask
+                    shadeL += shadow*(ring[n]-shadeL); shadeR += shadow*(right[n]-shadeR)
+                    // Mirror each early reflection across the listener. No feedback or bass send.
+                    let origin = cursor + 16384
+                    var reflL: Float = 0, reflR: Float = 0
+                    walls[0].add(ring,right,origin-wall,1,&reflL,&reflR)
+                    walls[1].add(ring,right,origin-back,0.65,&reflL,&reflR)
+                    walls[2].add(ring,right,origin-ceiling,0.46,&reflL,&reflR)
+                    a += side + cross*(shadeR-shadeL) + room*reflL
+                    b += -side + cross*(shadeL-shadeR) + room*reflR
+                    cursor = (cursor+1)&mask
                 }
-                bassL += low*(l-bassL); bassR += low*(r-bassR)
-                upperL += high*(l-upperL); upperR += high*(r-upperR)
-                ring[cursor] = upperL-bassL
-                right[cursor] = upperR-bassR
-                let side = ((l-bassL)-(r-bassR))*0.5*(spread-1)
-                ring[cursor+16384] = ring[cursor]; right[cursor+16384] = right[cursor]
-                let n = (cursor-near)&mask
-                shadeL += shadow*(ring[n]-shadeL); shadeR += shadow*(right[n]-shadeR)
-                // Mirror each early reflection across the listener. No feedback or bass send.
-                let origin = cursor + 16384
-                var reflL: Float = 0, reflR: Float = 0
-                walls[0].add(ring,right,origin-wall,1,&reflL,&reflR)
-                walls[1].add(ring,right,origin-back,0.65,&reflL,&reflR)
-                walls[2].add(ring,right,origin-ceiling,0.46,&reflL,&reflR)
-                a += side + cross*(shadeR-shadeL) + room*reflL
-                b += -side + cross*(shadeL-shadeR) + room*reflR
-                cursor = (cursor+1)&mask
             }
             a *= gain; b *= gain
             let magnitude = max(abs(a),abs(b))
-            let trim: Float = magnitude > 0.96 && (spatial || magnitude > 1) ? 0.96/magnitude : 1
+            // Linked peak protection avoids shifting the stereo image. Smooth recovery
+            // prevents repeated clipping of individual peaks in the room modes.
+            let ceiling: Float = spatial ? 0.96 : 1
+            let required: Float = magnitude > ceiling ? ceiling/magnitude : 1
+            limiting = spatial ? min(required,limiting + smooth*0.2*(1-limiting)) : required
+            if required == 1 && limiting > 1-max(0.00005,Float.ulpOfOne*5/smooth) { limiting = 1 }
+            let trim = limiting
             output[2*i] = a*trim; output[2*i+1] = b*trim
             maxPeak = max(maxPeak,magnitude*trim)
         }

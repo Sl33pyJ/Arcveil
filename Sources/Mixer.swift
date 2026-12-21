@@ -37,7 +37,7 @@ import SwiftUI
     }
     func showMeters(_ show: Bool) {
         meters?.invalidate()
-        guard show else { return }
+        guard show else { levels.removeAll(); return }
         meters = Timer.scheduledTimer(withTimeInterval:0.065,repeats:true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -45,13 +45,27 @@ import SwiftUI
             }
         }
     }
-    func mix(_ id: String) -> Mix { mixes[id] ?? Mix() }
+    @Published var defaults: Mix = UserDefaults.standard.data(forKey:"sourceDefaults")
+        .flatMap { try? JSONDecoder().decode(Mix.self,from:$0) } ?? Mix() {
+        didSet {
+            if !testing && !preview { UserDefaults.standard.set(try? JSONEncoder().encode(defaults),forKey:"sourceDefaults") }
+        }
+    }
+    func mix(_ id: String) -> Mix { mixes[id] ?? defaults }
     func update(_ id: String, _ change: (inout Mix)->Void) {
         var m = mix(id)
         change(&m)
         mixes[id] = m
         if !preview && !testing { UserDefaults.standard.set(try? JSONEncoder().encode(mixes),forKey:"mixes") }
         sync()
+    }
+    func toggleSolo(_ id: String?) {
+        solo = solo == id ? nil : id
+        sync()
+    }
+    func togglePause() {
+        paused.toggle()
+        refresh()
     }
     func sync() {
         for (id,route) in routes {
@@ -65,12 +79,14 @@ import SwiftUI
             selected.remove(id); saved.remove(id)
             if solo == id { solo = nil }
         } else { selected.insert(id); saved.insert(id) }
-        remember()
+        if selected.contains(id), mixes[id] == nil { update(id) { _ in } }
+        if !testing && !preview { remember() }
         refresh()
     }
     func shutdown() {
         for route in routes.values { route.stop() }
         routes.removeAll()
+        levels.removeAll()
         solo = nil
     }
     func refresh() {
@@ -104,20 +120,23 @@ import SwiftUI
             return
         }
         for id in Array(routes.keys) where !selected.contains(id) || routes[id]?.ids != visible.first(where:{$0.id==id})?.processes {
+            levels.removeValue(forKey:id)
             routes.removeValue(forKey:id)?.stop()
         }
         for item in visible where selected.contains(item.id) {
             let id = item.id
+            if mixes[id] == nil { update(id) { _ in } }
             do {
                 if let route = routes[id] {
                     if route.engine.incompatible.load(ordering:.relaxed) ||
-                        (Date().timeIntervalSince(route.start)>3 && route.engine.blocks.load(ordering:.relaxed)==0) {
+                        (Date().timeIntervalSince(route.start)>3 && route.stalled()) {
                         throw RouteError(message:"No compatible stereo stream. Check audio recording permission and output.")
                     }
                 } else {
                     routes[id] = try Route(item,device:device,rate:rate,mix:mix(id),silent:solo != nil && solo != id,testing:testing)
                 }
             } catch {
+                levels.removeValue(forKey:id)
                 routes.removeValue(forKey:id)?.stop()
                 selected.remove(id); blocked.insert(id)
                 warning = error.localizedDescription

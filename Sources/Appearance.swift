@@ -59,8 +59,54 @@ struct Swatches: View {
                         if choice==p { Image(systemName:"checkmark").font(.caption.bold()).foregroundStyle(p.accent) }
                     }.padding(9).background(p.base.opacity(0.85),in:RoundedRectangle(cornerRadius:10))
                     .overlay(RoundedRectangle(cornerRadius:10).stroke(choice==p ? p.accent:.white.opacity(0.09)))
-                }.buttonStyle(.plain).accessibilityAddTraits(choice==p ? .isSelected:[])
+                }.buttonStyle(Bloom(color:p.accent)).accessibilityAddTraits(choice==p ? .isSelected:[])
             }
         }
+    }
+}
+
+struct Backdrop: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.blendingMode = .behindWindow
+        v.material = .underWindowBackground
+        v.state = .active
+        return v
+    }
+    func updateNSView(_ nsView: NSVisualEffectView,context: Context) {}
+}
+
+extension EnvironmentValues {
+    @Entry var arcMotion: Bool = true
+}
+
+struct Bloom: ButtonStyle {
+    @AppStorage("bloom") var bloom = true
+    let color: Color
+    @Environment(\.accessibilityReduceMotion) var reduced
+    @Environment(\.arcMotion) var animate
+    func makeBody(configuration:Configuration) -> some View {
+        configuration.label
+            .shadow(color:color.opacity(bloom && configuration.isPressed ? 0.9:0),radius:8)
+            .scaleEffect(configuration.isPressed && !reduced && animate ? 0.94:1)
+            .animation(reduced || !animate ? nil:.snappy(duration:0.19),value:configuration.isPressed)
+    }
+}
+
+struct CompactSwitch: ToggleStyle {
+    let tint: Color
+    @Environment(\.accessibilityReduceMotion) var reduced
+    @Environment(\.arcMotion) var animate
+    func makeBody(configuration:Configuration) -> some View {
+        Button {
+            withAnimation(reduced || !animate ? nil : .snappy(duration:0.18)) { configuration.isOn.toggle() }
+        } label: {
+            HStack {
+                configuration.label
+                Spacer()
+                Capsule().fill(configuration.isOn ? tint : .gray).frame(width:34,height:20)
+                    .overlay(Circle().fill(.white).padding(2).offset(x:configuration.isOn ? 7:-7))
+            }.contentShape(Rectangle())
+        }.buttonStyle(Bloom(color:tint)).accessibilityValue(configuration.isOn ? "On":"Off")
     }
 }

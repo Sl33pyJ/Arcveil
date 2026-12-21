@@ -34,5 +34,39 @@ import Synchronization
             print(index==0 ? "Safari":"IINA",mode,"samples",t.2-f.2,"input energy",input,"relative difference",ratio,"incompatible",dsp.incompatible.load(ordering:.relaxed))
         }
     }
+    func checkGain(_ action:String, _ expected:[Double]) {
+        RunLoop.current.run(until:Date().addingTimeInterval(0.25))
+        let first = [a,b].map { $0.probe!.totals() }
+        RunLoop.current.run(until:Date().addingTimeInterval(0.5))
+        let gains = [a,b].enumerated().map { index,dsp -> Double in
+            let t = dsp.probe!.totals(), f = first[index]
+            guard t.0-f.0 > 1000, t.2-f.2 > 2000 else { return -1 }
+            return 1-sqrt(Double(t.1-f.1)/Double(t.0-f.0))
+        }
+        print(action,gains)
+        if !zip(gains,expected).allSatisfy({ abs($0-$1)<0.001 }) { passed = false }
+    }
+    m.update(s.id) { $0.volume = 0.4 }
+    checkGain("Safari gain",[0.4,1])
+    m.update(i.id) { $0.mute = true }
+    checkGain("Mute IINA",[0.4,0])
+    m.update(i.id) { $0.mute = false; $0.mode = Scene.arena.rawValue }
+    m.toggleSolo(i.id)
+    checkGain("Solo Arena",[0,1])
+    m.toggleSolo(nil)
+    checkGain("Clear solo",[0.4,1])
+    m.toggle(s.id)
+    guard m.engine(s.id) == nil, m.engine(i.id) === b else { throw RouteError(message:"Disconnect failed") }
+    m.toggle(s.id)
+    m.togglePause()
+    guard m.engine(s.id) == nil, m.engine(i.id) == nil else { throw RouteError(message:"Pause failed") }
+    m.togglePause()
+    RunLoop.current.run(until:Date().addingTimeInterval(0.8))
+    for app in [s,i] {
+        guard let probe = m.engine(app.id)?.probe, probe.totals().0 > 0 else {
+            throw RouteError(message:"Resume failed for " + app.name)
+        }
+    }
+    print("Both routes resumed with signal")
     if !passed { throw RouteError(message:"Check failed. Verify both streams are playing and permissions are enabled.") }
 }
