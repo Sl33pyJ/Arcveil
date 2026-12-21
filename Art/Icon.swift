@@ -9,15 +9,45 @@ NSGradient(colors:[lake,navy,NSColor(srgbRed:0.19,green:0.14,blue:0.35,alpha:1)]
 NSColor.white.withAlphaComponent(0.23).setStroke()
 shape.lineWidth = 3
 shape.stroke()
-for i in 0...5 {
+let aqua = NSColor(srgbRed:0.23,green:0.98,blue:0.94,alpha:1)
+let violet = NSColor(srgbRed:0.72,green:0.51,blue:1,alpha:1)
+func node(_ t:Double,_ side:Double) -> NSPoint {
+    let x = (t-0.5)*676
+    let y = cos(t*2*Double.pi)*138*side
+    return NSPoint(x:512+(x-y)*0.707107,y:512+(x+y)*0.707107)
+}
+for i in [1,2,6,7,8,9,10,14,15] {
+    let t = Double(i)/16
+    let p = NSBezierPath()
+    p.move(to:node(t,1)); p.line(to:node(t,-1))
+    NSColor.white.withAlphaComponent(0.35).setStroke()
+    p.lineWidth = 13
+    p.stroke()
+}
+for side in [-1.0,1.0] {
+    let tint = side > 0 ? aqua:violet
     let path = NSBezierPath()
-    let f = CGFloat(i)/5
-    path.move(to:.init(x:211,y:360+f*214))
-    path.curve(to:.init(x:813,y:410+f*220),controlPoint1:.init(x:445,y:380+f*610),controlPoint2:.init(x:563,y:40+f*566))
-    NSColor(srgbRed:0.31+f*0.43,green:0.98-f*0.32,blue:0.91+f*0.09,alpha:1).setStroke()
-    path.lineWidth = 30
+    path.move(to:node(0,side))
+    for j in 1...160 { path.line(to:node(Double(j)/160,side)) }
     path.lineCapStyle = .round
+    NSGraphicsContext.saveGraphicsState()
+    let light = NSShadow()
+    light.shadowBlurRadius = 42
+    light.shadowColor = tint.withAlphaComponent(0.72)
+    light.shadowOffset = .zero
+    light.set()
+    navy.setStroke()
+    path.lineWidth = 72
     path.stroke()
+    NSGraphicsContext.restoreGraphicsState()
+    tint.setStroke()
+    path.lineWidth = 52
+    path.stroke()
+    for t in [0.0,1.0] {
+        let n = node(t,side)
+        NSColor.white.withAlphaComponent(0.8).setFill()
+        NSBezierPath(ovalIn:NSRect(x:n.x-13,y:n.y-13,width:26,height:26)).fill()
+    }
 }
 image.unlockFocus()
 for scale in [1,2] {

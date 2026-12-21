@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="Art/Mark.png" width="104" alt="Arcveil wave icon">
+<img src="Art/Mark.png" width="104" alt="Arcveil helix icon">
 
 # Arcveil
 
@@ -26,7 +26,9 @@ In **Style**, toggle compact mode, glow and animation independently. **Audio** s
 
 Right-click or Control-click the menu bar icon for the mixer, Settings, pause or resume, Clear Solo when active, compact mode and Quit. Pausing returns playback to macOS, so muted apps can become audible.
 
-Enable **Menu → Live audio icon** for five bars showing recent output levels from linked apps. It uses the existing audio taps. The icon returns to its static symbol during silence and respects macOS Reduce Motion. Energy saver reduces updates from 15 to 6 per second. The feature starts off to save power.
+<img src="Art/Helix.gif" width="112" alt="Enlarged Helix menu icon with simulated pulses">
+
+Enable **Menu → Live audio icon** to put the mixer’s double helix in the menu bar. The default **Pulse** style grows with the level of linked audio and briefly changes from soft white to theme colors on sharp accents. Choose **Helix** for continuous color. Choose **Bars** for a five-bar level history. All three styles use existing audio taps, return to your chosen symbol in silence and respect macOS Reduce Motion. Energy saver limits updates to 6 per second. The live icon starts off to save power. Pick the DNA idle icon and turn off Live audio icon for a still helix.
 
 ## One output, separate mixes
 
@@ -44,7 +46,7 @@ Studio and Cinema keep the direct signal and send a band-limited copy through th
 ## First listen
 
 1. Download the ZIP, extract it and move Arcveil into Applications. Requires Apple Silicon and macOS 15 or newer. This early build is ad hoc signed and unnotarized. macOS may block the downloaded build. You can also build from source below.
-2. Quit other process-tap mixers. Start playback, click the waveform in the menu bar and use **+** beside each source. Allow system audio capture when macOS asks.
+2. Quit other process-tap mixers. Start playback, click the Arcveil icon in the menu bar and use **+** beside each source. Allow system audio capture when macOS asks.
 3. For a game with its own headphone renderer, select **Arena**. For a music player, try **Studio** at 35% volume and 40% depth. Adjust to taste.
 4. The headphone button solos among connected sources. The link button releases one source. Pause releases all routes to macOS, which restores their original app volumes. Connected sources with stable app IDs automatically rejoin during playback. Disconnect to forget an app.
 

@@ -7,7 +7,7 @@ import SwiftUI
     lazy var panel = MixerWindow(mixer:mixer)
     var item: NSStatusItem!
     func applicationDidFinishLaunching(_ notification: Notification) {
-        item = NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
+        item = NSStatusBar.system.statusItem(withLength:36)
         meter.button = item.button
         item.button?.sendAction(on:[.leftMouseUp,.rightMouseUp])
         mixer.onRefresh = { [weak self] in self?.updateIcon() }
@@ -53,6 +53,10 @@ import SwiftUI
 try MainActor.assumeIsolated {
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
+if let url = Bundle.main.url(forResource:"Arcveil",withExtension:"icns"),
+   let mark = NSImage(contentsOf:url) {
+    app.applicationIconImage = mark
+}
 let delegate = Delegate()
 app.delegate = delegate
 if CommandLine.arguments.contains("--live-check") {

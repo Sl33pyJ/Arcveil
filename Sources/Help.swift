@@ -45,29 +45,63 @@ struct SettingSwitch: View {
 }
 
 struct MenuOptions: View {
-    @AppStorage("menuSymbol") var symbol = "waveform.and.person.filled"
+    @AppStorage("menuSymbol") var symbol = "dna"
     @AppStorage("liveIcon") var live = false
+    @AppStorage("fullColorIcon") var fullColor = false
+    @AppStorage("barMeter") var bars = false
+    @AppStorage("palette") var palette = Palette.arc
     @AppStorage("ecoIcon") var eco = false
     @AppStorage("meters") var meters = true
     @Environment(\.accessibilityReduceMotion) var reduced
-    let names = ["Voice","Waveform","Headphones","Speakers","Sliders"]
-    let icons = ["waveform.and.person.filled","waveform","headphones","hifispeaker.2","slider.horizontal.3"]
+    let names = ["Helix","Voice","Waveform","Headphones","Speakers","Sliders"]
+    let icons = ["dna","waveform.and.person.filled","waveform","headphones","hifispeaker.2","slider.horizontal.3"]
     var body: some View {
-        VStack(alignment:.leading,spacing:14) {
+        VStack(alignment:.leading,spacing:10) {
             HStack(spacing:4) {
-                Text("Menu bar icon")
+                Text("Idle icon")
                 Info("Menu bar icon","Choose how Arcveil looks when the meter is off or your linked apps are quiet.")
                 Spacer(minLength:0)
                 ForEach(icons.indices,id:\.self) { i in
-                    IconAction(glyph:icons[i],label:names[i],active:symbol == icons[i]) { symbol = icons[i] }
+                    if i == 0 {
+                        Button { symbol = "dna" } label: {
+                            HelixFrame(color:palette.accent,secondary:palette.second,phase:0.54,age:10,power:0.65,glow:false)
+                                .frame(width:30,height:18).padding(.vertical,5)
+                                .background(palette.accent.opacity(symbol == "dna" ? 0.2:0),in:Capsule())
+                        }.buttonStyle(Bloom(color:palette.accent)).accessibilityLabel("Helix").help("Helix")
+                    } else {
+                        IconAction(glyph:icons[i],label:names[i],active:symbol == icons[i]) { symbol = icons[i] }
+                    }
                 }
             }
-            SettingSwitch("Live audio icon",$live,"The five bars show recent volume from linked apps. Louder audio makes taller bars. Your usual icon returns in silence.")
+            SettingSwitch("Live audio icon",$live,"Pulse is white and flashes in your theme colors on musical accents. Helix stays colorful. Bars shows recent levels. Turn this off to use only your idle icon.")
             if live {
-                Label(reduced ? "Reduce Motion is on, so your icon stays still." : "Moving bars use a little more CPU and battery while apps are linked. Choose Energy saver for fewer updates.",systemImage:"leaf")
+                HStack(spacing:4) {
+                    ForEach(["Pulse","Helix","Bars"],id:\.self) { style in
+                        let selected = style == (bars ? "Bars" : fullColor ? "Helix":"Pulse")
+                        Button {
+                            bars = style == "Bars"
+                            if !bars { fullColor = style == "Helix" }
+                        } label: {
+                            HStack(spacing:4) {
+                                if style == "Bars" {
+                                    Image(systemName:"waveform").frame(width:26)
+                                } else {
+                                    HelixFrame(color:style == "Pulse" ? .white:palette.accent,
+                                               secondary:style == "Pulse" ? .white:palette.second,
+                                               phase:0.54,age:10,power:0.4,glow:false)
+                                        .frame(width:32,height:18)
+                                }
+                                Text(style)
+                            }.font(.callout.weight(.medium)).frame(maxWidth:.infinity).padding(.vertical,5)
+                                .foregroundStyle(selected ? palette.accent : .white)
+                                .background(palette.accent.opacity(selected ? 0.18:0),in:Capsule())
+                        }.buttonStyle(Bloom(color:palette.accent)).accessibilityAddTraits(selected ? .isSelected:[])
+                    }
+                }.padding(3).background(.black.opacity(0.18),in:Capsule())
+                Label(reduced ? "Reduce Motion is on, so your icon stays still." : "Live animation uses extra power. Energy saver reduces the refresh rate.",systemImage:"leaf")
                     .font(.callout).fixedSize(horizontal:false,vertical:true)
                     .padding(10).background(.white.opacity(0.07),in:RoundedRectangle(cornerRadius:10))
-                SettingSwitch("Energy saver",$eco,"Updates the menu bar up to 6 times a second instead of 15. Audio quality stays the same.")
+                SettingSwitch("Energy saver",$eco,"Updates 6 times a second instead of 24 for Pulse or Helix or 15 for Bars. Audio quality stays the same.")
             }
             Divider()
             SettingSwitch("Source level meters",$meters,"Show a thin volume indicator underneath each linked app in the mixer.")

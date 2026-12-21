@@ -190,3 +190,31 @@ extension AnyTransition {
         .modifier(active:Unroll(progress:0),identity:Unroll(progress:1))
     }
 }
+
+
+struct TraceBorder: View {
+    let radius:CGFloat
+    let first:Color
+    let second:Color
+    var body: some View {
+        RoundedRectangle(cornerRadius:radius,style:.continuous).strokeBorder(
+            LinearGradient(colors:[first.opacity(0.52),.white.opacity(0.09),second.opacity(0.40)],
+                           startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:0.8)
+            .allowsHitTesting(false)
+    }
+}
+
+struct DotField: View {
+    let color:Color
+    var body: some View {
+        Canvas { context,size in
+            var dots = Path()
+            for y in stride(from:4.0,to:size.height,by:7) {
+                for x in stride(from:4.0,to:size.width,by:7) {
+                    dots.addEllipse(in:CGRect(x:x,y:y,width:1,height:1))
+                }
+            }
+            context.fill(dots,with:.color(color.opacity(0.27)))
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+}

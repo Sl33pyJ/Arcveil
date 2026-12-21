@@ -53,8 +53,14 @@ struct Panel: View {
     var body: some View {
         VStack(spacing:12) {
             HStack(spacing:3) {
-                Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:30,height:30)
+                Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:34,height:34)
+                    .shadow(color:ice.opacity(bloom ? 0.21:0),radius:6)
                 Text(settings ? "Settings" : "Arcveil").contentTransition(.opacity).font(.system(size:18,weight:.semibold,design:.rounded))
+                if settings || compact {
+                    Helix(color:ice,secondary:lilac,level:CGFloat(mixer.levels.values.max() ?? 0),
+                          pulse:mixer.pulse,glow:bloom,moves:animate && !reduced && !mixer.preview)
+                        .frame(width:59,height:23).padding(.leading,5)
+                }
                 Spacer()
                 IconAction(glyph:"cup.and.saucer",label:"Support sl33py_builds") {
                     NSWorkspace.shared.open(URL(string:"https://ko-fi.com/sl33pyt0ast")!)
@@ -81,15 +87,21 @@ struct Panel: View {
                                 Spacer(minLength:0)
                                 Helix(color:ice,secondary:lilac,level:CGFloat(mixer.levels.values.max() ?? 0),
                                       pulse:mixer.pulse,glow:bloom,moves:animate && !reduced && !mixer.preview)
-                                    .frame(width:108,height:46)
+                                    .frame(width:114,height:46)
                             }.padding(.horizontal,13).padding(.vertical,4)
-                            .background(LinearGradient(colors:[ice.opacity(0.12),lilac.opacity(0.09)],startPoint:.leading,endPoint:.trailing),in:RoundedRectangle(cornerRadius:16))
+                            .background {
+                                ZStack {
+                                    LinearGradient(colors:[ice.opacity(0.11),palette.base.opacity(0.36),lilac.opacity(0.095)],startPoint:.leading,endPoint:.trailing)
+                                    DotField(color:ice).mask(LinearGradient(colors:[.clear,.clear,.white],startPoint:.leading,endPoint:.trailing))
+                                }.clipShape(RoundedRectangle(cornerRadius:16))
+                            }
+                            .overlay(TraceBorder(radius:16,first:ice,second:lilac))
                         }
                         if !mixer.warning.isEmpty {
                             Text(mixer.warning).font(.callout).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
                         }
                         HStack {
-                            Text("Sources").font(.headline)
+                            Text("SOURCES").font(.system(size:10,weight:.bold,design:.monospaced)).tracking(1.3).foregroundStyle(ice)
                             Info("Mixer","Click + to link an app. The speaker mutes it, headphones solo it and the chain disconnects it. Open the sliders for sound modes. Pause releases audio to macOS, so muted apps can become audible.")
                             if compact { Text(mixer.output).font(.caption).lineLimit(1).foregroundStyle(.secondary) }
                             Spacer()
@@ -99,7 +111,7 @@ struct Panel: View {
                         }.padding(.horizontal,4)
                         if mixer.apps.isEmpty {
                             VStack(spacing:7) {
-                                Image(systemName:"waveform").font(.title2).foregroundStyle(ice)
+                                HelixFrame(color:ice,secondary:lilac,phase:0.6,age:10,power:0.25,glow:bloom).frame(width:68,height:27)
                                 Text("Play a song or start a game").font(.headline)
                                 Text("Pick a source here to mix it.").foregroundStyle(.secondary)
                             }.padding(.vertical,20)
@@ -126,8 +138,9 @@ struct Panel: View {
             ZStack {
                 if solid { palette.base }
                 else {
-                    palette.base.opacity(0.37+0.63*strength)
-                    LinearGradient(colors:[ice.opacity(0.12),.clear,lilac.opacity(0.11)],startPoint:.topLeading,endPoint:.bottomTrailing)
+                    palette.base.opacity(0.50+0.50*strength)
+                    RadialGradient(colors:[ice.opacity(0.17),.clear],center:.topLeading,startRadius:0,endRadius:220)
+                    RadialGradient(colors:[lilac.opacity(0.16),.clear],center:.bottomTrailing,startRadius:0,endRadius:210)
                 }
                 if bloom { Grain().opacity(0.024) }
             }
@@ -204,7 +217,9 @@ struct Panel: View {
                     }
                 }
                 if meters { GeometryReader { geo in
-                    Capsule().fill(tint).frame(width:geo.size.width*CGFloat(min(1,mixer.levels[id] ?? 0)))
+                    Capsule().fill(LinearGradient(colors:[lilac,tint,ice],startPoint:.leading,endPoint:.trailing))
+                        .frame(width:geo.size.width*CGFloat(min(1,mixer.levels[id] ?? 0)))
+                        .shadow(color:tint.opacity(bloom ? 0.55:0),radius:3)
                 }.frame(height:2).background(.white.opacity(0.07)).animation(motion == nil ? nil : .linear(duration:0.065),value:mixer.levels[id]) }
                 if expanded==id {
                     VStack(spacing:9) {
@@ -238,7 +253,11 @@ struct Panel: View {
         }.padding(compact ? 7:11)
         .modifier(Glass(tint:glassTint,radius:15,enabled:cards))
         .overlay(alignment:.bottom) { if !cards { Divider() } }
-        .overlay(RoundedRectangle(cornerRadius:15).stroke(tint.opacity(expanded==id && linked ? 0.38:(cards ? 0.15:0))))
+        .overlay {
+            if expanded == id && linked || cards {
+                TraceBorder(radius:15,first:tint,second:ice).opacity(expanded == id ? 1:0.48)
+            }
+        }
     }
     func binding(_ id:String,_ key:WritableKeyPath<Mix,Double>)->Binding<Double> {
         Binding(get:{mixer.mix(id)[keyPath:key]},set:{ v in mixer.update(id) { $0[keyPath:key] = v } })
@@ -252,7 +271,7 @@ struct Panel: View {
         }.font(.caption)
     }
     func pill(_ id:String) -> some View {
-        Capsule().fill(ice.opacity(0.17))
+        Capsule().fill(LinearGradient(colors:[ice.opacity(0.20),lilac.opacity(0.13)],startPoint:.leading,endPoint:.trailing))
             .overlay(Capsule().strokeBorder(ice.opacity(0.3),lineWidth:0.7))
             .shadow(color:ice.opacity(bloom ? 0.22:0),radius:5)
             .matchedGeometryEffect(id:id,in:selection)

@@ -4,6 +4,7 @@ struct Fader: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     let tint: Color
+    @AppStorage("palette") var palette = Palette.arc
     @AppStorage("bloom") var bloom = true
     @Environment(\.accessibilityReduceMotion) var reduced
     @Environment(\.arcMotion) var animate
@@ -17,8 +18,9 @@ struct Fader: View {
             let x = length*(value-range.lowerBound)/span
             ZStack(alignment:.leading) {
                 Capsule().fill(.white.opacity(0.13)).frame(height:4)
-                Capsule().fill(tint.gradient).frame(width:x+6,height:4)
+                Capsule().fill(LinearGradient(colors:[palette.second,tint,palette.accent],startPoint:.leading,endPoint:.trailing)).frame(width:x+6,height:4)
                 Circle().fill(.white).frame(width:12,height:12)
+                    .overlay(Circle().strokeBorder(tint.opacity(0.72),lineWidth:1.5))
                     .scaleEffect(dragging && animate && !reduced ? 1.26:1)
                     .animation(animate && !reduced ? .snappy(duration:0.14):nil,value:dragging)
                     .background { if bloom && (hovering || dragging) { Halo(color:tint,pressed:dragging) } }

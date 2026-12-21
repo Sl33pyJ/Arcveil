@@ -20,6 +20,8 @@ extension Panel {
                 options.fixedSize(horizontal:false,vertical:true)
                 ScrollView { options }
             }.frame(height:400,alignment:.top).modifier(Glass(tint:glassTint,radius:16,enabled:cards))
+            .background(LinearGradient(colors:[ice.opacity(0.045),.clear,lilac.opacity(0.045)],startPoint:.topLeading,endPoint:.bottomTrailing),in:RoundedRectangle(cornerRadius:16))
+            .overlay(TraceBorder(radius:16,first:ice,second:lilac).opacity(cards ? 0.8:0.38))
         }
     }
 
@@ -92,7 +94,7 @@ struct GeneralOptions: View {
             Text("Use Tab to focus a slider and ← or → to fine-tune by 1%. Press Esc to dismiss the mixer.")
                 .font(.callout).foregroundStyle(.secondary)
             Divider()
-            Label("Arcveil 0.4.0",systemImage:"waveform").font(.headline)
+            Label("Arcveil 0.5.0",systemImage:"waveform").font(.headline)
             Text("Made by sl33py_builds · GPLv3").font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("GitHub") { NSWorkspace.shared.open(URL(string:"https://github.com/Sl33pyJ/Arcveil")!) }.buttonStyle(Bloom(color:tint)).foregroundStyle(tint)

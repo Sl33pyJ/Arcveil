@@ -34,12 +34,24 @@ struct WindowCheck {
         let resting = button.image
         precondition(resting != nil)
         meter.display(0.65)
-        precondition(button.image !== resting && button.image?.isTemplate == true)
+        precondition(button.image !== resting && button.image?.size.width == (UserDefaults.standard.bool(forKey:"barMeter") ? 18:28))
         let moving = button.image
         meter.display(0.2)
         precondition(button.image !== moving)
         for _ in 0..<5 { meter.display(0) }
         precondition(button.image?.accessibilityDescription == resting?.accessibilityDescription)
+        let samples = [0.0,0.12,0.24,0.36].map { time in
+            StatusMeter.strands(phase:Strand.phase(time),age:time,power:0.6,
+                                colors:[.systemTeal,.systemPurple],glow:true).tiffRepresentation!
+        }
+        precondition(Set(samples).count == samples.count)
+        func pulseFrame(_ age:Double, _ power:Double) -> Data {
+            StatusMeter.strands(phase:0,age:age,power:power,colors:[.systemTeal,.systemPurple],
+                                glow:true,pulse:true).tiffRepresentation!
+        }
+        precondition(pulseFrame(0.25,0) == pulseFrame(1,0))
+        precondition(pulseFrame(0,0) != pulseFrame(1,0))
+        precondition(pulseFrame(1,0.9) != pulseFrame(1,0))
         var destination:Bool?
         let shortcuts = QuickMenu(mixer) { destination = $0 }
         let menu = shortcuts.make()
