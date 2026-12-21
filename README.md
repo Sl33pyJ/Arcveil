@@ -28,7 +28,7 @@ Right-click or Control-click the menu bar icon for the mixer, Settings, pause or
 
 <img src="Art/Helix.gif" width="112" alt="Enlarged Helix menu icon with simulated pulses">
 
-Enable **Menu → Live audio icon** to put the mixer’s double helix in the menu bar. The default **Pulse** style grows with the level of linked audio and briefly changes from soft white to theme colors on sharp accents. Choose **Helix** for continuous color. Choose **Bars** for a five-bar level history. All three styles use existing audio taps, return to your chosen symbol in silence and respect macOS Reduce Motion. Energy saver limits updates to 6 per second. The live icon starts off to save power. Pick the DNA idle icon and turn off Live audio icon for a still helix.
+Enable **Menu → Live audio icon** to put the mixer’s double helix in the menu bar. The default **Pulse** style follows the same audio as the mixer, compact header and Settings. White strands widen with louder sounds. Each accent sends a wave of theme color along them, then the strands settle back to white in silence. Choose **Helix** for continuous color. Choose **Bars** for a five-bar level history. All three styles use existing audio taps, return to your chosen symbol in silence and respect macOS Reduce Motion. Energy saver limits updates to 6 per second. The live icon starts off to save power. Pick the DNA idle icon and turn off Live audio icon for a still helix.
 
 ## One output, separate mixes
 

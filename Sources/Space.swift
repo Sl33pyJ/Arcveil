@@ -31,8 +31,7 @@ final class Space: @unchecked Sendable {
     var probe: SignalProbe?
     let peak = Atomic<UInt32>(0)
     // Keep brief attacks between UI meter samples. Audio is never modified.
-    let attack = Atomic<Bool>(false)
-    let iconAttack = Atomic<Bool>(false)
+    let attack = Atomic<UInt32>(0)
     private var reference: Float = 0
     private var cooldown = 0
     private let sampleRate:Float
@@ -131,8 +130,7 @@ final class Space: @unchecked Sendable {
         peak.store(maxPeak.bitPattern, ordering: .relaxed)
         cooldown = max(0,cooldown-count)
         if cooldown == 0 && maxPeak > max(0.008,reference*1.65) {
-            attack.store(true,ordering:.relaxed)
-            iconAttack.store(true,ordering:.relaxed)
+            attack.store(maxPeak.bitPattern,ordering:.relaxed)
             cooldown = Int(sampleRate*0.145)
         }
         let response:Float = maxPeak > reference ? 0.045 : 0.22

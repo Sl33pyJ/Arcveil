@@ -44,6 +44,9 @@ struct Panel: View {
     @AppStorage("meters") var meters = true
     @Namespace var selection
     var measure: ((CGFloat)->Void)? = nil
+    var liveHelix: some View {
+        Helix(color:ice,secondary:lilac,signal:mixer.signal,glow:bloom,moves:animate && !reduced && !mixer.preview)
+    }
     var motion: Animation? { reduced || !animate ? nil : .timingCurve(0.22,0.75,0.26,1,duration:0.265) }
     var reveal: AnyTransition {
         guard motion != nil else { return .identity }
@@ -53,12 +56,14 @@ struct Panel: View {
     var body: some View {
         VStack(spacing:12) {
             HStack(spacing:3) {
-                Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:34,height:34)
-                    .shadow(color:ice.opacity(bloom ? 0.21:0),radius:6)
+                liveHelix.frame(width:31,height:19).rotationEffect(.degrees(-40))
+                    .frame(width:30,height:30)
+                    .background(.black.opacity(0.35),in:RoundedRectangle(cornerRadius:9))
+                    .overlay(RoundedRectangle(cornerRadius:9).strokeBorder(.white.opacity(0.14)))
+                    .padding(.trailing,3)
                 Text(settings ? "Settings" : "Arcveil").contentTransition(.opacity).font(.system(size:18,weight:.semibold,design:.rounded))
                 if settings || compact {
-                    Helix(color:ice,secondary:lilac,level:CGFloat(mixer.levels.values.max() ?? 0),
-                          pulse:mixer.pulse,glow:bloom,moves:animate && !reduced && !mixer.preview)
+                    liveHelix
                         .frame(width:59,height:23).padding(.leading,5)
                 }
                 Spacer()
@@ -85,8 +90,7 @@ struct Panel: View {
                                         .help(mixer.output)
                                 }
                                 Spacer(minLength:0)
-                                Helix(color:ice,secondary:lilac,level:CGFloat(mixer.levels.values.max() ?? 0),
-                                      pulse:mixer.pulse,glow:bloom,moves:animate && !reduced && !mixer.preview)
+                                liveHelix
                                     .frame(width:114,height:46)
                             }.padding(.horizontal,13).padding(.vertical,4)
                             .background {
@@ -111,7 +115,7 @@ struct Panel: View {
                         }.padding(.horizontal,4)
                         if mixer.apps.isEmpty {
                             VStack(spacing:7) {
-                                HelixFrame(color:ice,secondary:lilac,phase:0.6,age:10,power:0.25,glow:bloom).frame(width:68,height:27)
+                                liveHelix.frame(width:68,height:27)
                                 Text("Play a song or start a game").font(.headline)
                                 Text("Pick a source here to mix it.").foregroundStyle(.secondary)
                             }.padding(.vertical,20)

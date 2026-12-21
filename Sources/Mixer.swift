@@ -9,7 +9,28 @@ import SwiftUI
     @Published var solo: String?
     @Published var warning = ""
     @Published var output = ""
-    @Published private(set) var pulse = 0
+    private(set) var signal = StrandSignal()
+    private var samples = [String:(block:Int, time:Double)]()
+    private var lastRead = -100.0
+
+    // Both UI timers read the same envelope. Ignore stopped callbacks and stale hits.
+    @discardableResult func sampleSignal() -> Float {
+        let now = ProcessInfo.processInfo.systemUptime
+        var peak:Float = 0, accent:Float = 0
+        for (id,route) in routes {
+            let engine = route.engine
+            let count = engine.blocks.load(ordering:.relaxed)
+            if samples[id]?.block != count { samples[id] = (count,now) }
+            let hit = Float(bitPattern:engine.attack.exchange(0,ordering:.relaxed))
+            if now-lastRead < 0.3 { accent = max(accent,hit) }
+            if let sample = samples[id], now-sample.time < 0.075 {
+                peak = max(peak,Float(bitPattern:engine.peak.load(ordering:.relaxed)))
+            }
+        }
+        lastRead = now
+        signal.sample(Double(peak),attack:Double(accent),at:now)
+        return peak
+    }
     @Published var levels = [String:Float]()
     @Published var paused = false
     private var routes = [String:Route]()
@@ -81,16 +102,12 @@ import SwiftUI
     func showMeters(_ show: Bool) {
         meters?.invalidate()
         guard show else { levels.removeAll(); return }
-        for route in routes.values { route.engine.attack.store(false,ordering:.relaxed) }
+        sampleSignal()
         meters = Timer.scheduledTimer(withTimeInterval:0.065,repeats:true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                var hit = false
-                self.levels = self.routes.mapValues { route in
-                    if route.engine.attack.exchange(false,ordering:.relaxed) { hit = true }
-                    return Float(bitPattern:route.engine.peak.load(ordering:.relaxed))
-                }
-                if hit { self.pulse &+= 1 }
+                self.sampleSignal()
+                self.levels = self.routes.mapValues { Float(bitPattern:$0.engine.peak.load(ordering:.relaxed)) }
             }
         }
     }
@@ -136,6 +153,8 @@ import SwiftUI
         opening.removeAll()
         for route in routes.values { retire(route) }
         routes.removeAll()
+        samples.removeAll()
+        signal = StrandSignal()
         levels.removeAll()
         solo = nil
     }
@@ -172,6 +191,7 @@ import SwiftUI
         }
         for id in Array(routes.keys) where !selected.contains(id) || routes[id]?.ids != visible.first(where:{$0.id==id})?.processes {
             levels.removeValue(forKey:id)
+            samples.removeValue(forKey:id)
             retire(routes.removeValue(forKey:id))
         }
         for item in visible where selected.contains(item.id) {
@@ -188,6 +208,7 @@ import SwiftUI
                 } else { connect(item) }
             } catch {
                 levels.removeValue(forKey:id)
+                samples.removeValue(forKey:id)
                 retire(routes.removeValue(forKey:id))
                 selected.remove(id); blocked.insert(id)
                 warning = error.localizedDescription

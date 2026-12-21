@@ -94,7 +94,7 @@ struct GeneralOptions: View {
             Text("Use Tab to focus a slider and ← or → to fine-tune by 1%. Press Esc to dismiss the mixer.")
                 .font(.callout).foregroundStyle(.secondary)
             Divider()
-            Label("Arcveil 0.5.0",systemImage:"waveform").font(.headline)
+            Label("Arcveil 0.5.1",systemImage:"waveform").font(.headline)
             Text("Made by sl33py_builds · GPLv3").font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("GitHub") { NSWorkspace.shared.open(URL(string:"https://github.com/Sl33pyJ/Arcveil")!) }.buttonStyle(Bloom(color:tint)).foregroundStyle(tint)

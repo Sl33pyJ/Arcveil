@@ -40,18 +40,23 @@ struct WindowCheck {
         precondition(button.image !== moving)
         for _ in 0..<5 { meter.display(0) }
         precondition(button.image?.accessibilityDescription == resting?.accessibilityDescription)
-        let samples = [0.0,0.12,0.24,0.36].map { time in
-            StatusMeter.strands(phase:Strand.phase(time),age:time,power:0.6,
-                                colors:[.systemTeal,.systemPurple],glow:true).tiffRepresentation!
+        var signal = StrandSignal()
+        func render(_ strand:Strand, _ colors:[NSColor] = [.systemTeal,.systemPurple]) -> Data {
+            StatusMeter.strands(strand,colors:colors,glow:true).tiffRepresentation!
         }
+        let idle = render(signal.frame(0))
+        precondition(idle == render(Strand(),[.red,.green]))
+        signal.sample(0.75,attack:0.75,at:0)
+        let samples = [0.0,0.12,0.24,0.36].map { render(signal.frame($0)) }
         precondition(Set(samples).count == samples.count)
-        func pulseFrame(_ age:Double, _ power:Double) -> Data {
-            StatusMeter.strands(phase:0,age:age,power:power,colors:[.systemTeal,.systemPurple],
-                                glow:true,pulse:true).tiffRepresentation!
-        }
-        precondition(pulseFrame(0.25,0) == pulseFrame(1,0))
-        precondition(pulseFrame(0,0) != pulseFrame(1,0))
-        precondition(pulseFrame(1,0.9) != pulseFrame(1,0))
+        precondition(signal.frame(0.1).light(0.18) > signal.frame(0.1).light(0.8))
+        signal.sample(0.04,attack:0.04,at:0.2)
+        let overlap = signal.frame(0.3)
+        precondition(overlap.light(0.715) > overlap.light(0.185) && overlap.light(0.185) > 0)
+        precondition(render(signal.frame(0.8)) == idle)
+        var quiet = StrandSignal()
+        quiet.sample(0.05,attack:0,at:0)
+        precondition(quiet.frame(0.1).power < signal.frame(0.22).power)
         var destination:Bool?
         let shortcuts = QuickMenu(mixer) { destination = $0 }
         let menu = shortcuts.make()

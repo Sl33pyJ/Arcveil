@@ -64,7 +64,7 @@ struct MenuOptions: View {
                 ForEach(icons.indices,id:\.self) { i in
                     if i == 0 {
                         Button { symbol = "dna" } label: {
-                            HelixFrame(color:palette.accent,secondary:palette.second,phase:0.54,age:10,power:0.65,glow:false)
+                            Helix(color:.white,secondary:.white,signal:StrandSignal(),glow:false,moves:false)
                                 .frame(width:30,height:18).padding(.vertical,5)
                                 .background(palette.accent.opacity(symbol == "dna" ? 0.2:0),in:Capsule())
                         }.buttonStyle(Bloom(color:palette.accent)).accessibilityLabel("Helix").help("Helix")
@@ -73,7 +73,7 @@ struct MenuOptions: View {
                     }
                 }
             }
-            SettingSwitch("Live audio icon",$live,"Pulse is white and flashes in your theme colors on musical accents. Helix stays colorful. Bars shows recent levels. Turn this off to use only your idle icon.")
+            SettingSwitch("Live audio icon",$live,"Pulse sends waves of theme color along white strands as the music changes. Helix keeps the menu icon colorful during playback. Bars shows recent levels. Turn this off to use only your idle icon.")
             if live {
                 HStack(spacing:4) {
                     ForEach(["Pulse","Helix","Bars"],id:\.self) { style in
@@ -86,9 +86,9 @@ struct MenuOptions: View {
                                 if style == "Bars" {
                                     Image(systemName:"waveform").frame(width:26)
                                 } else {
-                                    HelixFrame(color:style == "Pulse" ? .white:palette.accent,
+                                    Helix(color:style == "Pulse" ? .white:palette.accent,
                                                secondary:style == "Pulse" ? .white:palette.second,
-                                               phase:0.54,age:10,power:0.4,glow:false)
+                                               signal:StrandSignal(),glow:false,moves:false)
                                         .frame(width:32,height:18)
                                 }
                                 Text(style)
