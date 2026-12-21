@@ -18,6 +18,13 @@ import SwiftUI
     private var meters: Timer?
     private var missing = [String:Date]()
     var preview = false
+    var testing = false
+    private var blocked = Set<String>()
+    private var saved = Set(UserDefaults.standard.stringArray(forKey:"connections") ?? [])
+    func engine(_ id: String) -> Space? { routes[id]?.engine }
+    func remember() {
+        UserDefaults.standard.set(Array(saved.filter { !$0.hasPrefix("pid.") }),forKey:"connections")
+    }
     init() {
         if let data = UserDefaults.standard.data(forKey:"mixes"),
            let saved = try? JSONDecoder().decode([String:Mix].self,from:data) { mixes = saved }
@@ -43,7 +50,7 @@ import SwiftUI
         var m = mix(id)
         change(&m)
         mixes[id] = m
-        if !preview { UserDefaults.standard.set(try? JSONEncoder().encode(mixes),forKey:"mixes") }
+        if !preview && !testing { UserDefaults.standard.set(try? JSONEncoder().encode(mixes),forKey:"mixes") }
         sync()
     }
     func sync() {
@@ -53,10 +60,12 @@ import SwiftUI
     }
     func toggle(_ id: String) {
         warning = ""
+        blocked.remove(id)
         if selected.contains(id) {
-            selected.remove(id)
+            selected.remove(id); saved.remove(id)
             if solo == id { solo = nil }
-        } else { selected.insert(id) }
+        } else { selected.insert(id); saved.insert(id) }
+        remember()
         refresh()
     }
     func shutdown() {
@@ -74,7 +83,12 @@ import SwiftUI
             output = Hardware.string(current,kAudioObjectPropertyName)
         }
         let active = Hardware.sources()
-        for app in active { missing.removeValue(forKey:app.id) }
+        for app in active {
+            missing.removeValue(forKey:app.id)
+            if !testing && saved.contains(app.id) && !blocked.contains(app.id) && !selected.contains(app.id) {
+                selected.insert(app.id)
+            }
+        }
         var visible = active
         for app in apps where !active.contains(where:{$0.id == app.id}) && selected.contains(app.id) {
             let since = missing[app.id] ?? Date()
@@ -82,10 +96,10 @@ import SwiftUI
             if Date().timeIntervalSince(since)<3 { visible.append(app) }
             else { selected.remove(app.id); missing.removeValue(forKey:app.id) }
         }
-        if apps.map(\.id) != visible.map(\.id) || apps.map(\.processes) != visible.map(\.processes) { apps = visible }
+        if apps.map(\.name) != visible.map(\.name) || apps.map(\.id) != visible.map(\.id) || apps.map(\.processes) != visible.map(\.processes) { apps = visible }
         if paused || selected.isEmpty { if !routes.isEmpty { shutdown() }; return }
         if NSWorkspace.shared.runningApplications.contains(where: { $0.localizedName == "Soundfield" || $0.localizedName == "ViPER4Mac" }) {
-            shutdown(); selected.removeAll()
+            shutdown(); blocked.formUnion(selected); selected.removeAll()
             warning = "Quit the other audio mixer before connecting a source."
             return
         }
@@ -101,11 +115,11 @@ import SwiftUI
                         throw RouteError(message:"No compatible stereo stream. Check audio recording permission and output.")
                     }
                 } else {
-                    routes[id] = try Route(item,device:device,rate:rate,mix:mix(id),silent:solo != nil && solo != id)
+                    routes[id] = try Route(item,device:device,rate:rate,mix:mix(id),silent:solo != nil && solo != id,testing:testing)
                 }
             } catch {
                 routes.removeValue(forKey:id)?.stop()
-                selected.remove(id)
+                selected.remove(id); blocked.insert(id)
                 warning = error.localizedDescription
             }
         }

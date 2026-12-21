@@ -16,6 +16,12 @@ A native menu bar mixer for Apple Silicon Macs, made by **sl33py_builds**.
 
 </div>
 
+## Choose your glass
+
+Open the gear to switch between Glass cards and Single surface, adjust tint, or hide the output header in compact mode. Choose Arcveil, Gruvbox, Catppuccin Mocha, Nord, Dracula, Tokyo Night, Solarized Dark or Rosé Pine. Native Liquid Glass requires macOS 26 or newer. Earlier versions use a translucent material.
+
+<img src="Art/Appearance.png" width="350" alt="Catppuccin Mocha theme and single surface layout settings">
+
 ## One output, separate mixes
 
 Connect the apps you want to control. Set volume, mute or solo a source, and change its listening mode while audio plays. Arcveil follows the default macOS output and remembers mix settings locally. The header shows playback activity and the gear opens compact mode and quick help.
@@ -34,13 +40,13 @@ Studio and Cinema keep the direct signal and send a band-limited copy through th
 1. Download the ZIP, extract it and move Arcveil into Applications. Requires Apple Silicon and macOS 15 or newer. This early build is ad hoc signed and unnotarized. macOS may block the downloaded build. You can also build from source below.
 2. Quit other process-tap mixers. Start playback, click the waveform in the menu bar and use **+** beside each source. Allow system audio capture when macOS asks.
 3. For a game with its own headphone renderer, select **Arena**. For a music player, try **Studio** at 35% volume and 40% depth. Adjust to taste.
-4. The headphone button solos among connected sources. The link button releases one source. Pause releases all routes to macOS, which restores their original app volumes. Reconnect after relaunch.
+4. The headphone button solos among connected sources. The link button releases one source. Pause releases all routes to macOS, which restores their original app volumes. Connected sources with stable app IDs automatically rejoin during playback. Disconnect to forget an app.
 
 ## Preview release
 
 The first build targets stereo floating-point output. Some browser processes may appear under a helper name and multiple tabs can share a source. The mixer does not record audio to disk or send it over the network. The app uses Core Audio process taps without a virtual driver.
 
-Offline tests cover 44.1, 48 and 96 kHz, direct timing, independent processing, block sizes, reflection decay, mute and peak bounds. Hardware routing and game compatibility still need live validation. No end-to-end latency claim is made.
+Offline tests cover 44.1, 48, 96 and 192 kHz, direct timing, independent processing, block sizes, reflection decay, mute and peak bounds. On a MacBook Pro, simultaneous Safari and IINA playback passed an in-process comparison of the input and rendered samples. Each Direct stream remained unchanged when switching the other stream. This checks digital processing. Perceived localization, device latency and game compatibility depend on your setup.
 
 ## Build and test
 

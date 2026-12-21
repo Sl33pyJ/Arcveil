@@ -40,7 +40,10 @@ let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let delegate = Delegate()
 app.delegate = delegate
-if CommandLine.arguments.contains("--preview") {
+if CommandLine.arguments.contains("--live-check") {
+    do { try liveCheck() }
+    catch { print(error.localizedDescription); exit(1) }
+} else if CommandLine.arguments.contains("--preview") {
     let mixer = delegate.mixer
     mixer.preview = true
     mixer.output = "FiiO BTR7"
@@ -49,15 +52,15 @@ if CommandLine.arguments.contains("--preview") {
     mixer.selected = ["music","game"]
     mixer.mixes = ["game":Mix(mode:1,volume:0.87),"music":Mix(mode:2,volume:0.36)]
     mixer.levels = ["game":0.76,"music":0.31]
-    let panel = Panel(mixer:mixer,expanded:"music").environment(\.colorScheme,.dark).background(Color.black).clipShape(RoundedRectangle(cornerRadius:22))
+    let panel = Panel(mixer:mixer,expanded:"music",settings:CommandLine.arguments.contains("--settings")).environment(\.colorScheme,.dark).background(Color.black).clipShape(RoundedRectangle(cornerRadius:22))
     let renderer = ImageRenderer(content:panel)
     renderer.scale = 2
     if let image = renderer.cgImage {
-        try NSBitmapImageRep(cgImage:image).representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"Art/Preview.png"))
+        try NSBitmapImageRep(cgImage:image).representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:ProcessInfo.processInfo.environment["ARC_PREVIEW"] ?? "Art/Preview.png"))
     }
 } else if CommandLine.arguments.contains("--probe") {
     print("Default output:",Hardware.string(Hardware.device,kAudioObjectPropertyName))
-    print("Active sources:",Hardware.sources().map(\.name))
+    print("Active sources:",Hardware.sources().map { [$0.name,$0.id] })
 } else { app.run() }
 
 }

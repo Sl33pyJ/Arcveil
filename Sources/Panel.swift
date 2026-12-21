@@ -1,13 +1,8 @@
 import SwiftUI
 
-let ice = Color(red:0.39,green:0.91,blue:0.89)
-let lilac = Color(red:0.72,green:0.64,blue:1)
-extension Scene {
-    var tint: Color { [Color.white,ice,lilac,Color.orange][rawValue] }
-}
-
 struct Field: View {
     var color: Color
+    var secondary: Color
     var intensity: CGFloat
     var body: some View {
         Canvas { c,s in
@@ -22,13 +17,14 @@ struct Field: View {
                     let point = CGPoint(x:u*s.width,y:y*s.height)
                     if x==0 { path.move(to:point) } else { path.addLine(to:point) }
                 }
-                c.stroke(path,with:.linearGradient(Gradient(colors:[color.opacity(0),color,lilac,ice.opacity(0.1)]),startPoint:.zero,endPoint:CGPoint(x:s.width,y:0)),lineWidth:0.8)
+                c.stroke(path,with:.linearGradient(Gradient(colors:[color.opacity(0),color,secondary,color.opacity(0.1)]),startPoint:.zero,endPoint:CGPoint(x:s.width,y:0)),lineWidth:0.8)
             }
         }.accessibilityHidden(true)
     }
 }
 
 struct IconAction: View {
+    @AppStorage("palette") var palette = Palette.arc
     let glyph: String
     let label: String
     var active = false
@@ -37,7 +33,7 @@ struct IconAction: View {
     var body: some View {
         Button(action:action) {
             Image(systemName:glyph).font(.system(size:13,weight:.medium))
-                .foregroundStyle(active ? ice : .white.opacity(hover ? 1:0.77))
+                .foregroundStyle(active ? palette.accent : .white.opacity(hover ? 1:0.77))
                 .frame(width:28,height:28)
                 .background(.white.opacity(hover ? 0.15 : active ? 0.08:0),in:Circle())
                 .contentShape(Circle())
@@ -49,7 +45,14 @@ struct IconAction: View {
 struct Panel: View {
     @ObservedObject var mixer: Mixer
     @State var expanded: String?
-    @State private var settings = false
+    @State var settings = false
+    @AppStorage("palette") var palette = Palette.arc
+    @AppStorage("cards") var cards = true
+    @AppStorage("tintStrength") var strength = 0.48
+    @Environment(\.accessibilityReduceTransparency) var solid
+    var ice: Color { palette.accent }
+    var lilac: Color { palette.second }
+    var glassTint: Color { palette.base.opacity(0.2+strength*0.7) }
     @AppStorage("compact") var compact = false
     @Environment(\.accessibilityReduceMotion) var reduced
     var motion: Animation? { reduced ? nil : .snappy(duration:0.24) }
@@ -80,8 +83,8 @@ struct Panel: View {
                                 .help(mixer.output)
                         }
                         Spacer(minLength:0)
-                        Field(color:ice,intensity:reduced ? 0:CGFloat(mixer.levels.values.max() ?? 0))
-                            .frame(width:136,height:57)
+                        Field(color:ice,secondary:lilac,intensity:reduced ? 0:CGFloat(mixer.levels.values.max() ?? 0))
+                            .frame(width:114,height:50)
                     }.padding(.horizontal,13).padding(.vertical,4)
                     .background(LinearGradient(colors:[ice.opacity(0.12),lilac.opacity(0.09)],startPoint:.leading,endPoint:.trailing),in:RoundedRectangle(cornerRadius:16))
                 }
@@ -93,7 +96,7 @@ struct Panel: View {
                     Spacer()
                     if mixer.solo != nil {
                         Button("Clear solo") { mixer.solo = nil; mixer.sync() }.buttonStyle(.plain).foregroundStyle(ice)
-                    } else { Text("\(mixer.paused ? 0:mixer.selected.count) connected").foregroundStyle(.secondary).font(.caption) }
+                    } else { Text(mixer.paused ? "Paused" : mixer.selected.isEmpty ? "Click + to connect" : "\(mixer.selected.count) connected").foregroundStyle(.secondary).font(.caption) }
                 }.padding(.horizontal,4)
                 if mixer.apps.isEmpty {
                     VStack(spacing:7) {
@@ -102,13 +105,24 @@ struct Panel: View {
                         Text("Pick a source here to mix it.").foregroundStyle(.secondary)
                     }.padding(.vertical,20)
                 } else {
-                    if mixer.apps.count > 4 {
+                    if mixer.apps.count > 2 {
                         ScrollView { rows }.frame(height:330)
                     } else { rows }
                 }
             }
         }.padding(15).frame(width:390)
-        .background(LinearGradient(colors:[Color(red:0.08,green:0.12,blue:0.16).opacity(0.84),Color(red:0.08,green:0.075,blue:0.13).opacity(0.81)],startPoint:.topLeading,endPoint:.bottomTrailing))
+        .background {
+            ZStack {
+                if solid { palette.base }
+                else {
+                    palette.base.opacity(0.32+0.62*strength)
+                    LinearGradient(colors:[ice.opacity(0.12),.clear,lilac.opacity(0.11)],startPoint:.topLeading,endPoint:.bottomTrailing)
+                }
+            }
+        }
+        .modifier(Glass(tint:glassTint,radius:20,enabled:!cards))
+        .animation(motion,value:palette)
+        .animation(motion,value:cards)
         .preferredColorScheme(.dark).tint(ice)
     }
     var rows: some View {
@@ -120,7 +134,7 @@ struct Panel: View {
     }
     func row(_ app: Source) -> some View {
         let id = app.id, m = mixer.mix(id), linked = mixer.selected.contains(id)
-        let tint = m.scene.tint
+        let tint = palette.tint(m.scene)
         return VStack(spacing:9) {
             HStack(spacing:7) {
                 if let icon = app.icon { Image(nsImage:icon).resizable().frame(width:24,height:24) }
@@ -175,8 +189,10 @@ struct Panel: View {
                     }
                 }
             }
-        }.padding(compact ? 7:11).background(.white.opacity(0.055),in:RoundedRectangle(cornerRadius:15))
-        .overlay(RoundedRectangle(cornerRadius:15).stroke(tint.opacity(expanded==id && linked ? 0.34:0.06)))
+        }.padding(compact ? 6:10)
+        .modifier(Glass(tint:glassTint,radius:15,enabled:cards))
+        .overlay(alignment:.bottom) { if !cards { Divider() } }
+        .overlay(RoundedRectangle(cornerRadius:15).stroke(tint.opacity(expanded==id && linked ? 0.34:(cards ? 0.1:0))))
     }
     func binding(_ id:String,_ key:WritableKeyPath<Mix,Double>)->Binding<Double> {
         Binding(get:{mixer.mix(id)[keyPath:key]},set:{ v in mixer.update(id) { $0[keyPath:key] = v } })
@@ -189,20 +205,46 @@ struct Panel: View {
         }.font(.caption)
     }
     var preferences: some View {
-        VStack(alignment:.leading,spacing:14) {
-            Toggle("Compact mixer",isOn:$compact).toggleStyle(.switch)
+        VStack(alignment:.leading,spacing:10) {
+            HStack {
+                Text("Appearance").font(.headline)
+                Spacer()
+                Text(palette.rawValue).font(.caption).foregroundStyle(ice)
+            }
+            Swatches(choice:$palette)
+            HStack(spacing:4) {
+                ForEach([true,false],id:\.self) { separate in
+                    Button { cards = separate } label: {
+                        Label(separate ? "Glass cards" : "Single surface",systemImage:separate ? "rectangle.grid.1x2":"rectangle")
+                            .font(.callout.weight(.medium)).frame(maxWidth:.infinity).padding(.vertical,7)
+                            .foregroundStyle(cards == separate ? ice:.secondary)
+                            .background(ice.opacity(cards == separate ? 0.16:0),in:Capsule())
+                    }.buttonStyle(.plain).accessibilityAddTraits(cards == separate ? .isSelected:[])
+                }
+            }.padding(3).background(.black.opacity(0.18),in:Capsule())
+            adjust("Tint",$strength,0...1)
+            Button {
+                withAnimation(motion) { compact.toggle() }
+            } label: {
+                HStack {
+                    Text("Compact mixer")
+                    Spacer()
+                    Capsule().fill(compact ? ice : .gray).frame(width:34,height:20)
+                        .overlay(Circle().fill(.white).padding(2).offset(x:compact ? 7:-7))
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityValue(compact ? "On":"Off")
             Divider()
             Text("Game + music").font(.headline)
-            Text("Connect both apps with +. Choose Arena for a game with headphone audio and Studio for music. Lower music until footsteps are easy to follow.")
-            Text("Depth adds short reflections. Width moves stereo details outward. Solo affects connected sources only.")
-            Text("Arcveil remembers your mix. Connect sources again after relaunch. Audio stays on this Mac.")
+            Text("Use Arena for games with headphone audio and Studio for music. Solo affects connected sources only.").font(.callout)
+
+            Text("Connected apps rejoin when playing. Use the link icon to forget a connection.").font(.callout)
             Divider()
             HStack {
-                Text("Arcveil 0.1 · sl33py_builds").font(.caption)
+                Text("Arcveil 0.2 · sl33py_builds").font(.caption)
                 Spacer()
-                Link("GitHub",destination:URL(string:"https://github.com/Sl33pyJ/Arcveil")!)
+                Button("GitHub") { NSWorkspace.shared.open(URL(string:"https://github.com/Sl33pyJ/Arcveil")!) }.buttonStyle(.plain).foregroundStyle(ice)
                 Button("Quit") { NSApp.terminate(nil) }.keyboardShortcut("q")
             }
-        }.foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+        }.fixedSize(horizontal:false,vertical:true).padding(10).modifier(Glass(tint:glassTint,radius:16,enabled:cards))
     }
 }

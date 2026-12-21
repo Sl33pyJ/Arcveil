@@ -28,6 +28,7 @@ struct Mix: Codable, Equatable {
 // One renderer per source. Only the Core Audio callback touches the delay lines.
 final class Space: @unchecked Sendable {
     let controls: Atomic<UInt64>
+    var probe: SignalProbe?
     let peak = Atomic<UInt32>(0)
     let blocks = Atomic<Int>(0)
     let incompatible = Atomic<Bool>(false)
@@ -74,12 +75,14 @@ final class Space: @unchecked Sendable {
             let l = input[2*i].isFinite ? max(-8,min(8,input[2*i])) : 0
             let r = input[2*i+1].isFinite ? max(-8,min(8,input[2*i+1])) : 0
             gain += smooth*(level-gain)
-            if abs(level-gain)<0.00004 { gain = level }
+            if abs(level-gain)<max(0.00004, Float.ulpOfOne/smooth) { gain = level }
             var a = l, b = r
             if spatial || room != 0 || cross != 0 || spread != 1 {
                 room += smooth*(targetRoom-room)
                 spread += smooth*(targetSpread-spread)
                 cross += smooth*(depth*0.19-cross)
+                // Float increments can round to zero before width reaches unity at high rates.
+                if abs(spread-targetSpread) < max(0.00005, Float.ulpOfOne/smooth) { spread = targetSpread }
                 if !spatial && max(room,cross,abs(spread-1)) < 0.00005 {
                     room = 0; cross = 0; spread = 1
                     ring.update(repeating: 0, count: 65536)
@@ -109,7 +112,27 @@ final class Space: @unchecked Sendable {
             output[2*i] = a*trim; output[2*i+1] = b*trim
             maxPeak = max(maxPeak,magnitude*trim)
         }
+        probe?.measure(input,output,count)
         peak.store(maxPeak.bitPattern, ordering: .relaxed)
         blocks.wrappingAdd(1, ordering: .relaxed)
+    }
+}
+
+final class SignalProbe: @unchecked Sendable {
+    private let inputPower = Atomic<Int64>(0), change = Atomic<Int64>(0), frames = Atomic<Int64>(0)
+    func totals() -> (Int64,Int64,Int64) {
+        (inputPower.load(ordering:.relaxed), change.load(ordering:.relaxed), frames.load(ordering:.relaxed))
+    }
+    func measure(_ input:UnsafePointer<Float>,_ output:UnsafePointer<Float>,_ count:Int) {
+        var energy: Float = 0, difference: Float = 0
+        for i in 0..<(count*2) {
+            let value = input[i].isFinite ? max(-8,min(8,input[i])) : 0
+            let delta = output[i]-value
+            energy += value*value
+            difference += delta*delta
+        }
+        inputPower.wrappingAdd(Int64(energy*1e9),ordering:.relaxed)
+        change.wrappingAdd(Int64(difference*1e9),ordering:.relaxed)
+        frames.wrappingAdd(Int64(count),ordering:.relaxed)
     }
 }

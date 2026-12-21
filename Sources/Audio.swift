@@ -32,15 +32,31 @@ enum Hardware {
         var ids = [UInt32](repeating: 0, count: Int(bytes)/4)
         guard AudioObjectGetPropertyData(system,&key,0,nil,&bytes,&ids) == 0 else { return [] }
         var apps = [String:Source]()
+        let parents = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
         for id in ids where read(id,kAudioProcessPropertyIsRunningOutput,UInt32(0)) != 0 {
             let pid = read(id,kAudioProcessPropertyPID,Int32(0))
             guard pid > 0, pid != getpid() else { continue }
             let app = NSRunningApplication(processIdentifier: pid)
             let bundle = string(id,kAudioProcessPropertyBundleID)
-            let key = bundle.isEmpty ? (app?.bundleIdentifier ?? "pid.\(pid)") : bundle
+            let name = app?.localizedName ?? ""
+            let helpers = [" Graphics and Media"," Web Content"," Helper (Renderer)"," Helper (GPU)"," Helper (Plugin)"," Helper"]
+            let suffix = helpers.first { name.hasSuffix($0) }
+            let parentName = suffix.map { String(name.dropLast($0.count)) }
+            let byID = parents.first { !bundle.isEmpty && $0.bundleIdentifier == bundle }
+            let matches = parents.filter { candidate in
+                guard let url = candidate.bundleURL, let helper = app?.bundleURL else { return false }
+                return helper.path.hasPrefix(url.path + "/Contents/")
+            }
+            let byName = parents.filter { parentName != nil && $0.localizedName == parentName }
+            let parent = byID ?? (matches.count == 1 ? matches.first : nil) ?? (byName.count == 1 ? byName.first : nil)
+            let safari = name == "Safari Graphics and Media" || bundle == "com.apple.Safari"
+            let key = safari ? "com.apple.Safari" : parent?.bundleIdentifier ?? (bundle.isEmpty ? (app?.bundleIdentifier ?? "pid.\(pid)") : bundle)
             guard key != "com.apple.audio.coreaudiod" else { continue }
             if apps[key] == nil {
-                apps[key] = Source(id:key,name:app?.localizedName ?? key,processes:[],icon:app?.icon)
+                let owner = safari ? NSRunningApplication.runningApplications(withBundleIdentifier:key).first : parent ?? app
+                let label = safari ? "Safari" : owner?.localizedName ?? parentName ?? key
+                let icon = owner?.icon ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier:key).map { NSWorkspace.shared.icon(forFile:$0.path) }
+                apps[key] = Source(id:key,name:label,processes:[],icon:icon)
             }
             apps[key]?.processes.append(id)
         }
@@ -60,9 +76,11 @@ final class Route {
     let engine: Space
     let ids: [AudioObjectID]
     let start = Date()
-    init(_ source: Source, device: AudioObjectID, rate: Double, mix: Mix, silent: Bool) throws {
+    init(_ source: Source, device: AudioObjectID, rate: Double, mix: Mix, silent: Bool, testing: Bool = false) throws {
+        guard (8000...384000).contains(rate) else { throw RouteError(message:"Select a valid stereo output.") }
         ids = source.processes
         engine = Space(rate: rate, mix: mix, silent: silent)
+        if testing { engine.probe = SignalProbe() }
         func check(_ code: OSStatus, _ label: String) throws {
             if code != 0 { throw RouteError(message: "\(label) failed (\(code)). Check System Audio Recording access.") }
         }

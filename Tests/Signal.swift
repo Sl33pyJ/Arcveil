@@ -2,7 +2,7 @@ import Foundation
 
 @main enum Signal {
     static func main() {
-        for rate in [44100.0,48000,96000] {
+        for rate in [44100.0,48000,96000,192000] {
             let count = Int(rate)
             let input = (0..<2*count).map { Float(sin(Double($0)*0.141)*0.52) }
             let game = Space(rate:rate,mix:Mix(mode:1,volume:1))
@@ -33,6 +33,9 @@ import Foundation
             let response = run(Space(rate:rate,mix:Mix(mode:2,volume:1)),impulse)
             precondition(response[count]==0.6 && response[(count+Int(rate*0.015))...].contains { abs($0)>0.0001 })
             precondition(response.suffix(count/2).allSatisfy { abs($0)<1e-6 })
+            music.controls.store(Mix(mode:0,volume:1).packed(silent:false),ordering:.relaxed)
+            let direct = run(music,input)
+            precondition(direct.suffix(count).elementsEqual(input.suffix(count)), "Direct must settle exactly")
             music.controls.store(Mix(mode:3).packed(silent:true),ordering:.relaxed)
             precondition(run(music,input).suffix(1000).allSatisfy { $0==0 })
             print("Passed at",rate,"Hz. Studio milliseconds per second",ms)
