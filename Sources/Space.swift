@@ -30,6 +30,11 @@ final class Space: @unchecked Sendable {
     let controls: Atomic<UInt64>
     var probe: SignalProbe?
     let peak = Atomic<UInt32>(0)
+    // Keep brief attacks between UI meter samples. Audio is never modified.
+    let attack = Atomic<Bool>(false)
+    private var reference: Float = 0
+    private var cooldown = 0
+    private let sampleRate:Float
     let blocks = Atomic<Int>(0)
     let incompatible = Atomic<Bool>(false)
     private var limiting: Float = 1
@@ -43,6 +48,7 @@ final class Space: @unchecked Sendable {
     private var shadeL: Float = 0, shadeR: Float = 0
     private var gain: Float, room: Float = 0, spread: Float = 1, cross: Float = 0
     init(rate: Double, mix: Mix, silent: Bool = false) {
+        sampleRate = Float(rate)
         let start = mix.packed(silent: silent)
         controls = Atomic(start)
         gain = Float((start>>4)&4095)/1000
@@ -122,6 +128,13 @@ final class Space: @unchecked Sendable {
         }
         probe?.measure(input,output,count)
         peak.store(maxPeak.bitPattern, ordering: .relaxed)
+        cooldown = max(0,cooldown-count)
+        if cooldown == 0 && maxPeak > max(0.008,reference*1.65) {
+            attack.store(true,ordering:.relaxed)
+            cooldown = Int(sampleRate*0.145)
+        }
+        let response:Float = maxPeak > reference ? 0.045 : 0.22
+        reference += min(1,Float(count)/(sampleRate*response))*(maxPeak-reference)
         blocks.wrappingAdd(1, ordering: .relaxed)
     }
 }

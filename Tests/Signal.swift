@@ -18,6 +18,17 @@ import Foundation
                 return out
             }
             precondition(run(game,input)==input)
+            let detector = Space(rate:rate,mix:Mix(mode:0,volume:1))
+            let steady = [Float](repeating:0.15,count:2*count)
+            precondition(run(detector,steady) == steady)
+            precondition(detector.attack.exchange(false,ordering:.relaxed))
+            _ = run(detector,steady)
+            precondition(!detector.attack.load(ordering:.relaxed))
+            let kick = [Float](repeating:0.75,count:2*count)
+            precondition(run(detector,kick) == kick)
+            precondition(detector.attack.exchange(false,ordering:.relaxed))
+            _ = run(detector,[Float](repeating:0,count:2*count))
+            precondition(!detector.attack.load(ordering:.relaxed))
             let music = Space(rate:rate,mix:Mix(mode:2,volume:1))
             let start = ProcessInfo.processInfo.systemUptime
             let studio = run(music,input)

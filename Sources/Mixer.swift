@@ -9,6 +9,7 @@ import SwiftUI
     @Published var solo: String?
     @Published var warning = ""
     @Published var output = ""
+    @Published private(set) var pulse = 0
     @Published var levels = [String:Float]()
     @Published var paused = false
     private var routes = [String:Route]()
@@ -80,10 +81,16 @@ import SwiftUI
     func showMeters(_ show: Bool) {
         meters?.invalidate()
         guard show else { levels.removeAll(); return }
+        for route in routes.values { route.engine.attack.store(false,ordering:.relaxed) }
         meters = Timer.scheduledTimer(withTimeInterval:0.065,repeats:true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.levels = self.routes.mapValues { Float(bitPattern:$0.engine.peak.load(ordering:.relaxed)) }
+                var hit = false
+                self.levels = self.routes.mapValues { route in
+                    if route.engine.attack.exchange(false,ordering:.relaxed) { hit = true }
+                    return Float(bitPattern:route.engine.peak.load(ordering:.relaxed))
+                }
+                if hit { self.pulse &+= 1 }
             }
         }
     }

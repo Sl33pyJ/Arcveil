@@ -1,32 +1,5 @@
 import SwiftUI
 
-struct Field: View, Animatable {
-    var animatableData: CGFloat {
-        get { intensity }
-        set { intensity = newValue }
-    }
-    var color: Color
-    var secondary: Color
-    var intensity: CGFloat
-    var body: some View {
-        Canvas { c,s in
-            for i in 0..<18 {
-                let t = CGFloat(i)/17
-                var path = Path()
-                for x in 0...120 {
-                    let u = CGFloat(x)/120
-                    let envelope = sin(u * .pi)
-                    let wave = sin(6*u+2.9*t+intensity*0.9)*envelope
-                    let y = 0.53 + wave*(0.24+0.12*intensity) + (t-0.5)*0.34
-                    let point = CGPoint(x:u*s.width,y:y*s.height)
-                    if x==0 { path.move(to:point) } else { path.addLine(to:point) }
-                }
-                c.stroke(path,with:.linearGradient(Gradient(colors:[color.opacity(0),color,secondary,color.opacity(0.1)]),startPoint:.zero,endPoint:CGPoint(x:s.width,y:0)),lineWidth:0.8)
-            }
-        }.accessibilityHidden(true)
-    }
-}
-
 struct IconAction: View {
     @Environment(\.arcMotion) var animate
     @AppStorage("bloom") var bloom = true
@@ -106,9 +79,9 @@ struct Panel: View {
                                         .help(mixer.output)
                                 }
                                 Spacer(minLength:0)
-                                Field(color:ice,secondary:lilac,intensity:reduced || !animate ? 0:CGFloat(mixer.levels.values.max() ?? 0))
+                                Helix(color:ice,secondary:lilac,level:CGFloat(mixer.levels.values.max() ?? 0),
+                                      pulse:mixer.pulse,glow:bloom,moves:animate && !reduced && !mixer.preview)
                                     .frame(width:108,height:46)
-                                    .animation(reduced || !animate ? nil:.linear(duration:0.065),value:mixer.levels)
                             }.padding(.horizontal,13).padding(.vertical,4)
                             .background(LinearGradient(colors:[ice.opacity(0.12),lilac.opacity(0.09)],startPoint:.leading,endPoint:.trailing),in:RoundedRectangle(cornerRadius:16))
                         }
