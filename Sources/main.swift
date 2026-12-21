@@ -8,6 +8,9 @@ import SwiftUI
     var item: NSStatusItem!
     func applicationDidFinishLaunching(_ notification: Notification) {
         item = NSStatusBar.system.statusItem(withLength:NSStatusItem.squareLength)
+        meter.button = item.button
+        item.button?.sendAction(on:[.leftMouseUp,.rightMouseUp])
+        mixer.onRefresh = { [weak self] in self?.updateIcon() }
         updateIcon()
         NotificationCenter.default.addObserver(self,selector:#selector(updateIcon),name:UserDefaults.didChangeNotification,object:nil)
         if item.button?.image == nil { item.button?.image = NSImage(systemSymbolName:"waveform",accessibilityDescription:"Arcveil") }
@@ -20,15 +23,24 @@ import SwiftUI
             toggle()
         }
     }
-    private var currentSymbol = ""
-    @objc func updateIcon() {
-        let name = UserDefaults.standard.string(forKey:"menuSymbol") ?? "waveform.and.person.filled"
-        guard name != currentSymbol else { return }
-        currentSymbol = name
-        item.button?.image = NSImage(systemSymbolName:name,accessibilityDescription:"Arcveil") ?? NSImage(systemSymbolName:"waveform",accessibilityDescription:"Arcveil")
+    let meter = StatusMeter()
+    lazy var shortcuts = QuickMenu(mixer) { [weak self] settings in
+        DispatchQueue.main.async {
+            guard let self, let button = self.item.button else { return }
+            self.panel.dismiss()
+            self.panel = MixerWindow(mixer:self.mixer,showSettings:settings)
+            self.panel.present(button)
+        }
     }
+    @objc func updateIcon() { meter.configure(mixer) }
     @objc func toggle() {
         guard let button = item.button else { return }
+        if let event = NSApp.currentEvent, event.type == .rightMouseUp ||
+            (event.type == .leftMouseUp && event.modifierFlags.contains(.control)) {
+            panel.dismiss()
+            shortcuts.make().popUp(positioning:nil,at:NSPoint(x:0,y:button.bounds.maxY+3),in:button)
+            return
+        }
         if panel.isVisible { panel.dismiss() } else { panel.present(button) }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -55,7 +67,7 @@ if CommandLine.arguments.contains("--live-check") {
     mixer.selected = ["music","game"]
     mixer.mixes = ["game":Mix(mode:1,volume:0.87),"music":Mix(mode:2,volume:0.36)]
     mixer.levels = ["game":0.76,"music":0.31]
-    let panel = Panel(mixer:mixer,expanded:"music",settings:CommandLine.arguments.contains("--settings"),page:CommandLine.arguments.contains("--audio") ? 1:CommandLine.arguments.contains("--general") ? 2:0).environment(\.colorScheme,.dark).background(LinearGradient(colors:[Color(white:0.36),Color(white:0.12)],startPoint:.topLeading,endPoint:.bottomTrailing)).clipShape(RoundedRectangle(cornerRadius:22))
+    let panel = Panel(mixer:mixer,expanded:"music",settings:CommandLine.arguments.contains("--settings"),page:CommandLine.arguments.contains("--audio") ? 1:CommandLine.arguments.contains("--general") ? 3:CommandLine.arguments.contains("--menu") ? 2:0).environment(\.colorScheme,.dark).background(LinearGradient(colors:[Color(white:0.36),Color(white:0.12)],startPoint:.topLeading,endPoint:.bottomTrailing)).clipShape(RoundedRectangle(cornerRadius:22))
     let renderer = ImageRenderer(content:panel)
     renderer.scale = 2
     if let image = renderer.cgImage {

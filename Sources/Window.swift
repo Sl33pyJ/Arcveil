@@ -48,7 +48,6 @@ final class MixerWindow: NSPanel {
     }
     func present(_ button: NSStatusBarButton) {
         anchor = button
-        mixer.refresh()
         mixer.showMeters(true)
         resize(content?.fittingSize.height ?? 220)
         makeKeyAndOrderFront(nil)

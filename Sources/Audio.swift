@@ -70,13 +70,15 @@ struct RouteError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-final class Route {
+// Ownership moves from the setup queue to Mixer, then back for teardown.
+// The real-time callback captures only Space, never the Route or its handles.
+final class Route: @unchecked Sendable {
     private var tap: AudioObjectID = 0
     private var aggregate: AudioObjectID = 0
     private var token: AudioDeviceIOProcID?
     let engine: Space
     let ids: [AudioObjectID]
-    let start = Date()
+    private(set) var start = Date()
     init(_ source: Source, device: AudioObjectID, rate: Double, mix: Mix, silent: Bool, testing: Bool = false) throws {
         guard (8000...384000).contains(rate) else { throw RouteError(message:"Select a valid stereo output.") }
         ids = source.processes
@@ -115,6 +117,8 @@ final class Route {
                 dsp.render(x.assumingMemoryBound(to:Float.self), y.assumingMemoryBound(to:Float.self),Int(src.mDataByteSize)/8)
             },"Audio callback")
             try check(AudioDeviceStart(aggregate,token),"Playback")
+            start = Date()
+            lastAdvance = ProcessInfo.processInfo.systemUptime
         } catch { stop(); throw error }
     }
     private var lastBlocks = 0

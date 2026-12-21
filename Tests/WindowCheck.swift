@@ -23,6 +23,38 @@ struct WindowCheck {
         mixer.toggle("IINA")
         precondition(mixer.mix("Safari") == Mix(mode:2,volume:0.65))
         precondition(mixer.mix("IINA") == Mix(mode:3,volume:0.35))
+        var trail = LevelTrail()
+        trail.push(0.5)
+        precondition(!trail.silent)
+        for _ in 0..<5 { trail.push(0) }
+        precondition(trail.silent)
+        let meter = StatusMeter()
+        meter.button = button
+        meter.configure(mixer)
+        let resting = button.image
+        precondition(resting != nil)
+        meter.display(0.65)
+        precondition(button.image !== resting && button.image?.isTemplate == true)
+        let moving = button.image
+        meter.display(0.2)
+        precondition(button.image !== moving)
+        for _ in 0..<5 { meter.display(0) }
+        precondition(button.image?.accessibilityDescription == resting?.accessibilityDescription)
+        var destination:Bool?
+        let shortcuts = QuickMenu(mixer) { destination = $0 }
+        let menu = shortcuts.make()
+        menu.performActionForItem(at:1)
+        precondition(destination == true)
+        menu.performActionForItem(at:0)
+        precondition(destination == false)
+        menu.performActionForItem(at:3)
+        precondition(mixer.paused)
+        shortcuts.make().performActionForItem(at:3)
+        precondition(!mixer.paused)
+        mixer.toggleSolo("Safari")
+        let soloMenu = shortcuts.make()
+        soloMenu.performActionForItem(at:soloMenu.indexOfItem(withTitle:"Clear Solo"))
+        precondition(mixer.solo == nil)
         for settings in [false,true] {
             let window = MixerWindow(mixer:mixer,showSettings:settings)
             window.present(button)

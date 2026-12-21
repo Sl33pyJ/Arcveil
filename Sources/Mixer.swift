@@ -12,6 +12,48 @@ import SwiftUI
     @Published var levels = [String:Float]()
     @Published var paused = false
     private var routes = [String:Route]()
+    private let audioQueue = DispatchQueue(label:"Arcveil.routeSetup",qos:.userInitiated)
+    @Published private(set) var opening = [String:UUID]()
+    private func retire(_ route:Route?) {
+        guard let route else { return }
+        if testing { route.stop() }
+        else { audioQueue.async { route.stop() } }
+    }
+    private func connect(_ item:Source) {
+        let id = item.id
+        guard opening[id] == nil else { return }
+        let request = UUID(), outputID = device, hz = rate, initial = mix(id)
+        let silent = solo != nil && solo != id
+        opening[id] = request
+        audioQueue.async { [weak self] in
+            let result = Result { try Route(item,device:outputID,rate:hz,mix:initial,silent:silent) }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard self.opening[id] == request else {
+                    if case let .success(route) = result { self.retire(route) }
+                    return
+                }
+                self.opening.removeValue(forKey:id)
+                guard !self.paused, self.selected.contains(id),
+                      self.apps.first(where: { $0.id == id })?.processes == item.processes else {
+                    if case let .success(route) = result { self.retire(route) }
+                    return
+                }
+                switch result {
+                case .success(let route): self.routes[id] = route
+                case .failure(let error):
+                    self.selected.remove(id)
+                    self.blocked.insert(id)
+                    self.warning = error.localizedDescription
+                    if self.solo == id { self.solo = nil }
+                }
+                self.sync()
+                self.onRefresh?()
+            }
+        }
+    }
+    var hasRoutes: Bool { !routes.isEmpty }
+    var onRefresh: (() -> Void)?
     private var device: UInt32 = 0
     private var rate = 0.0
     private var timer: Timer?
@@ -84,13 +126,15 @@ import SwiftUI
         refresh()
     }
     func shutdown() {
-        for route in routes.values { route.stop() }
+        opening.removeAll()
+        for route in routes.values { retire(route) }
         routes.removeAll()
         levels.removeAll()
         solo = nil
     }
     func refresh() {
         guard !preview else { return }
+        defer { onRefresh?() }
         let current = Hardware.device
         let frequency = Hardware.read(current,kAudioDevicePropertyNominalSampleRate,0.0)
         if current != device || frequency != rate {
@@ -113,7 +157,7 @@ import SwiftUI
             else { selected.remove(app.id); missing.removeValue(forKey:app.id) }
         }
         if apps.map(\.name) != visible.map(\.name) || apps.map(\.id) != visible.map(\.id) || apps.map(\.processes) != visible.map(\.processes) { apps = visible }
-        if paused || selected.isEmpty { if !routes.isEmpty { shutdown() }; return }
+        if paused || selected.isEmpty { if !routes.isEmpty || !opening.isEmpty { shutdown() }; return }
         if NSWorkspace.shared.runningApplications.contains(where: { $0.localizedName == "Soundfield" || $0.localizedName == "ViPER4Mac" }) {
             shutdown(); blocked.formUnion(selected); selected.removeAll()
             warning = "Quit the other audio mixer before connecting a source."
@@ -121,7 +165,7 @@ import SwiftUI
         }
         for id in Array(routes.keys) where !selected.contains(id) || routes[id]?.ids != visible.first(where:{$0.id==id})?.processes {
             levels.removeValue(forKey:id)
-            routes.removeValue(forKey:id)?.stop()
+            retire(routes.removeValue(forKey:id))
         }
         for item in visible where selected.contains(item.id) {
             let id = item.id
@@ -132,17 +176,17 @@ import SwiftUI
                         (Date().timeIntervalSince(route.start)>3 && route.stalled()) {
                         throw RouteError(message:"No compatible stereo stream. Check audio recording permission and output.")
                     }
-                } else {
+                } else if testing {
                     routes[id] = try Route(item,device:device,rate:rate,mix:mix(id),silent:solo != nil && solo != id,testing:testing)
-                }
+                } else { connect(item) }
             } catch {
                 levels.removeValue(forKey:id)
-                routes.removeValue(forKey:id)?.stop()
+                retire(routes.removeValue(forKey:id))
                 selected.remove(id); blocked.insert(id)
                 warning = error.localizedDescription
             }
         }
-        if let solo, routes[solo] == nil { self.solo = nil }
+        if let solo, routes[solo] == nil && opening[solo] == nil { self.solo = nil }
         sync()
     }
 }

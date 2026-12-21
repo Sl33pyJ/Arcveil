@@ -5,6 +5,7 @@ struct Fader: View {
     let range: ClosedRange<Double>
     let tint: Color
     @AppStorage("bloom") var bloom = true
+    @FocusState private var focused: Bool
     @State private var hovering = false
     var body: some View {
         GeometryReader { geo in
@@ -22,7 +23,8 @@ struct Fader: View {
                     let f = max(0,min(1,($0.location.x-6)/length))
                     value = range.lowerBound + span*f
                 })
-        }.frame(height:22).focusable()
+        }.frame(height:22).focusable().focused($focused).focusEffectDisabled()
+        .overlay(Capsule().strokeBorder(tint.opacity(focused ? 0.65:0),lineWidth:1).allowsHitTesting(false))
         .onKeyPress(.leftArrow) { value = max(range.lowerBound,value-0.01); return .handled }
         .onKeyPress(.rightArrow) { value = min(range.upperBound,value+0.01); return .handled }
         .accessibilityElement()

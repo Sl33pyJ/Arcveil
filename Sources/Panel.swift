@@ -67,6 +67,9 @@ struct Panel: View {
     @AppStorage("bloom") var bloom = true
     @AppStorage("animate") var animate = true
     @State var page = 0
+    @State var tip: Tip? = nil
+    @AppStorage("meters") var meters = true
+    @AppStorage("supportButton") var support = true
     var motion: Animation? { reduced || !animate ? nil : .easeInOut(duration:0.19) }
     var body: some View {
         VStack(spacing:12) {
@@ -74,9 +77,9 @@ struct Panel: View {
                 Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:30,height:30)
                 Text(settings ? "Settings" : "Arcveil").font(.system(size:18,weight:.semibold,design:.rounded))
                 Spacer()
-                IconAction(glyph:"cup.and.saucer",label:"Support sl33py_builds") {
+                if support { IconAction(glyph:"cup.and.saucer",label:"Support sl33py_builds") {
                     NSWorkspace.shared.open(URL(string:"https://ko-fi.com/sl33pyt0ast")!)
-                }
+                } }
                 IconAction(glyph:mixer.paused ? "play.fill":"pause.fill",label:mixer.paused ? "Resume mixing":"Release all audio to macOS",active:mixer.paused) {
                     mixer.togglePause()
                 }
@@ -106,11 +109,12 @@ struct Panel: View {
                 }
                 HStack {
                     Text("Sources").font(.headline)
+                    Info("Mixer","Click + to link an app. The speaker mutes it, headphones solo it and the chain disconnects it. Open the sliders for sound modes. Pause releases audio to macOS, so muted apps can become audible.")
                     if compact { Text(mixer.output).font(.caption).lineLimit(1).foregroundStyle(.secondary) }
                     Spacer()
                     if mixer.solo != nil {
                         Button("Clear solo") { mixer.toggleSolo(nil) }.buttonStyle(.plain).foregroundStyle(ice)
-                    } else { Text(mixer.paused ? "Paused" : mixer.apps.isEmpty ? "Idle" : mixer.selected.isEmpty ? "Click + to connect" : "\(mixer.selected.count) connected").foregroundStyle(.secondary).font(.caption) }
+                    } else { Text(mixer.paused ? "Paused" : !mixer.opening.isEmpty ? "Connecting…" : mixer.apps.isEmpty ? "Idle" : mixer.selected.isEmpty ? "Click + to connect" : "\(mixer.selected.count) connected").foregroundStyle(.secondary).font(.caption) }
                 }.padding(.horizontal,4)
                 if mixer.apps.isEmpty {
                     VStack(spacing:7) {
@@ -143,6 +147,25 @@ struct Panel: View {
         .background { if cards && !solid && !mixer.preview { Backdrop() } }
         .clipShape(RoundedRectangle(cornerRadius:22,style:.continuous))
         .overlay(RoundedRectangle(cornerRadius:22,style:.continuous).strokeBorder(LinearGradient(colors:[.white.opacity(0.38),.white.opacity(0.07),ice.opacity(0.22)],startPoint:.topLeading,endPoint:.bottomTrailing)))
+        .environment(\.showTip,$tip.animation(motion))
+        .disabled(tip != nil)
+        .accessibilityHidden(tip != nil)
+        .overlay {
+            if let tip {
+                ZStack {
+                    RoundedRectangle(cornerRadius:22).fill(.black.opacity(0.55)).onTapGesture { self.tip = nil }
+                    VStack(alignment:.leading,spacing:9) {
+                        HStack {
+                            Text(tip.title).font(.headline)
+                            Spacer()
+                            IconAction(glyph:"xmark",label:"Close help") { self.tip = nil }
+                        }
+                        Text(tip.detail).font(.callout).fixedSize(horizontal:false,vertical:true)
+                    }.padding(14).frame(width:324).background(palette.base,in:RoundedRectangle(cornerRadius:16))
+                    .overlay(RoundedRectangle(cornerRadius:16).stroke(ice.opacity(0.36)))
+                }.transition(.opacity)
+            }
+        }
         .animation(motion,value:palette)
         .animation(motion,value:cards)
         .animation(motion,value:compact)
@@ -184,13 +207,14 @@ struct Panel: View {
                     }
                     Fader(value:binding(id,\.volume),range:0...1,tint:tint).accessibilityLabel("Volume")
                     Text(m.volume,format:.percent.precision(.fractionLength(0))).monospacedDigit().font(.caption).frame(width:36)
+                    Info("App volume","Drag the slider to change this app’s level. The speaker mutes it without changing your Mac’s volume. Open the sliders for listening modes.")
                     IconAction(glyph:"slider.horizontal.3",label:"Room settings",active:expanded==id) {
                         withAnimation(motion) { expanded = expanded==id ? nil:id }
                     }
                 }
-                GeometryReader { geo in
+                if meters { GeometryReader { geo in
                     Capsule().fill(tint).frame(width:geo.size.width*CGFloat(min(1,mixer.levels[id] ?? 0)))
-                }.frame(height:2).background(.white.opacity(0.07))
+                }.frame(height:2).background(.white.opacity(0.07)) }
                 if expanded==id {
                     HStack(spacing:4) {
                         ForEach(Scene.allCases,id:\.rawValue) { scene in
@@ -208,7 +232,10 @@ struct Panel: View {
                             }.buttonStyle(Bloom(color:tint)).accessibilityAddTraits(scene==m.scene ? .isSelected:[])
                         }
                     }
-                    Text(m.scene.hint).font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading).fixedSize(horizontal:false,vertical:true)
+                    HStack {
+                        Text(m.scene.hint).font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading).fixedSize(horizontal:false,vertical:true)
+                        Info("Listening modes","Direct plays stereo with your volume setting. Arena leaves game positioning intact. Studio and Cinema add room reflections. These controls affect only this app.")
+                    }
                     if m.mode>=2 {
                         adjust("Depth",binding(id,\.depth),0...1)
                         adjust("Width",binding(id,\.width),0.7...1.3)
@@ -225,7 +252,8 @@ struct Panel: View {
     }
     func adjust(_ name:String,_ value:Binding<Double>,_ range:ClosedRange<Double>)->some View {
         HStack {
-            Text(name).frame(width:50,alignment:.leading)
+            Text(name).frame(width:42,alignment:.leading)
+            Info(name,name == "Depth" ? "Adds quiet reflections like sound bouncing off walls. Lower this if voices feel too far away." : name == "Width" ? "100% is the original stereo spread. Move right for more separation or left to bring sounds closer together." : "Sets how loud this app plays relative to your Mac’s volume. At 100% Arcveil applies no volume reduction.")
             Fader(value:value,range:range,tint:lilac).accessibilityLabel(name)
             Text(value.wrappedValue,format:.percent.precision(.fractionLength(0))).monospacedDigit().frame(width:38)
         }.font(.caption)
@@ -234,6 +262,7 @@ struct Panel: View {
         VStack(alignment:.leading,spacing:10) {
             HStack {
                 Text("Appearance").font(.headline)
+                Info("Theme","Choose a color palette for the mixer and Settings. The checkmark shows the active theme.")
                 Spacer()
                 Text(palette.rawValue).font(.caption).foregroundStyle(ice)
             }
@@ -247,18 +276,20 @@ struct Panel: View {
                             .background(ice.opacity(cards == separate ? 0.16:0),in:Capsule())
                     }.buttonStyle(Bloom(color:ice)).accessibilityAddTraits(cards == separate ? .isSelected:[])
                 }
+                Info("Glass layout","Glass cards separates each app on its own blurred panel. Single surface uses one sheet of glass behind the entire mixer.")
             }.padding(3).background(.black.opacity(0.18),in:Capsule())
             HStack {
                 Label("Transparency",systemImage:"square.on.square")
+                Info("Transparency","Move right to see more of the desktop through Arcveil. Move left for better contrast. macOS Reduce Transparency overrides this.")
                 Spacer()
                 Text(1-strength,format:.percent.precision(.fractionLength(0))).monospacedDigit().foregroundStyle(ice)
             }.font(.callout.weight(.medium))
             Fader(value:Binding(get:{1-strength},set:{ strength = 1-$0 }),range:0...1,tint:ice)
                 .accessibilityLabel("Menu transparency").disabled(solid)
             if solid { Text("Reduce Transparency is on in macOS.").font(.caption) }
-            Toggle("Compact mixer", isOn:$compact).toggleStyle(CompactSwitch(tint:ice))
-            Toggle("Button glow",isOn:$bloom).toggleStyle(CompactSwitch(tint:ice))
-            Toggle("Animations",isOn:$animate).toggleStyle(CompactSwitch(tint:ice))
+            SettingSwitch("Compact mixer",$compact,"Hides the large output display and reduces spacing so more apps fit.")
+            SettingSwitch("Button glow",$bloom,"Adds soft light around active and pressed buttons.")
+            SettingSwitch("Animations",$animate,"Smooths transitions and waveform movement inside the mixer. The live menu icon has its own switch.")
                 .disabled(reduced)
             if reduced { Text("Reduce Motion is on in macOS.").font(.caption) }
         }

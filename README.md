@@ -22,7 +22,11 @@ Open the gear to switch between Glass cards and Single surface, adjust menu tran
 
 <img src="Art/Appearance.png" width="350" alt="Catppuccin Mocha theme and single surface layout settings">
 
-In **Style**, toggle compact mode, glow and animation independently. **Audio** sets the mode, volume and room controls for newly linked apps. Existing mixes keep their own settings. **General** includes login startup, menu bar icons, keyboard help, release links and Quit.
+In **Style**, toggle compact mode, glow and animation independently. **Audio** sets the mode, volume and room controls for newly linked apps. Existing mixes keep their own settings. **Menu** controls the menu bar icon, level meters and coffee shortcut. **General** includes login startup, the Show info buttons switch, keyboard help, release links and Quit.
+
+Right-click or Control-click the menu bar icon for the mixer, Settings, pause or resume, Clear Solo when active, compact mode and Quit. Pausing returns playback to macOS, so muted apps can become audible.
+
+Enable **Menu → Live audio icon** for five bars showing recent output levels from linked apps. It uses the existing audio taps. The icon returns to its static symbol during silence and respects macOS Reduce Motion. Energy saver reduces updates from 15 to 6 per second. The feature starts off to save power.
 
 ## One output, separate mixes
 

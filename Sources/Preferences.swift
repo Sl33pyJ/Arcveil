@@ -5,11 +5,11 @@ extension Panel {
     var preferences: some View {
         VStack(spacing:12) {
             HStack(spacing:3) {
-                ForEach(0..<3,id:\.self) { i in
+                ForEach(0..<4,id:\.self) { i in
                     Button {
                         withAnimation(motion) { page = i }
                     } label: {
-                        Label(["Style","Audio","General"][i], systemImage:["paintpalette","waveform","gearshape"][i])
+                        Label(["Style","Audio","Menu","General"][i], systemImage:["paintpalette","waveform","menubar.rectangle","gearshape"][i])
                             .font(.callout.weight(.medium)).frame(maxWidth:.infinity).padding(.vertical,7)
                             .foregroundStyle(page == i ? ice : .white.opacity(0.76))
                             .background(ice.opacity(page == i ? 0.16:0),in:Capsule())
@@ -27,7 +27,8 @@ extension Panel {
         VStack(alignment:.leading,spacing:12) {
             switch page {
             case 1: audioOptions
-            case 2: GeneralOptions(tint:ice)
+            case 2: MenuOptions()
+            case 3: GeneralOptions(tint:ice)
             default: appearanceOptions
             }
         }.frame(maxWidth:.infinity,alignment:.leading).padding(12)
@@ -43,6 +44,7 @@ extension Panel {
             Divider()
             HStack {
                 Text("New source defaults").font(.headline)
+                Info("New source defaults","Direct keeps original stereo. Arena preserves cues from games with headphone audio. Studio adds a small room and Cinema a larger one. Reset returns new apps to Direct at 75%.")
                 Spacer()
                 Button("Reset") { mixer.defaults = Mix() }.buttonStyle(Bloom(color:ice)).foregroundStyle(ice)
             }
@@ -71,31 +73,25 @@ struct GeneralOptions: View {
     let tint: Color
     @State private var login = SMAppService.mainApp.status == .enabled
     @State private var message = ""
-    @AppStorage("menuSymbol") var symbol = "waveform.and.person.filled"
+    @AppStorage("showInfo") var showInfo = true
     var body: some View {
         VStack(alignment:.leading,spacing:13) {
-            Toggle("Launch at login",isOn:Binding(get:{login},set:{ enabled in
+            SettingSwitch("Launch at login",Binding(get:{login},set:{ enabled in
                 do {
                     if enabled { try SMAppService.mainApp.register() }
                     else { try SMAppService.mainApp.unregister() }
                     message = SMAppService.mainApp.status == .requiresApproval ? "Allow Arcveil in System Settings → Login Items." : ""
                 } catch { message = error.localizedDescription }
                 login = SMAppService.mainApp.status == .enabled
-            })).toggleStyle(CompactSwitch(tint:tint))
+            }),"Start Arcveil automatically when you sign in to this Mac.")
             if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.orange) }
-            HStack {
-                Text("Menu bar icon")
-                Spacer()
-                ForEach(["waveform.and.person.filled","waveform","headphones","hifispeaker.2","slider.horizontal.3"],id:\.self) { name in
-                    IconAction(glyph:name,label:"Use " + name,active:symbol == name) { symbol = name }
-                }
-            }
+            SettingSwitch("Show info buttons",$showInfo,"Shows these small explanations throughout Arcveil. Turn this back on in General whenever you need them.")
             Divider()
             Label("Keyboard controls",systemImage:"keyboard").font(.headline)
             Text("Use Tab to focus a slider and ← or → to fine-tune by 1%. Press Esc to dismiss the mixer.")
                 .font(.callout).foregroundStyle(.secondary)
             Divider()
-            Label("Arcveil 0.3.0",systemImage:"waveform").font(.headline)
+            Label("Arcveil 0.4.0",systemImage:"waveform").font(.headline)
             Text("Made by sl33py_builds · GPLv3").font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("GitHub") { NSWorkspace.shared.open(URL(string:"https://github.com/Sl33pyJ/Arcveil")!) }.buttonStyle(Bloom(color:tint)).foregroundStyle(tint)
