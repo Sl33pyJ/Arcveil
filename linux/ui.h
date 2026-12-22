@@ -7,7 +7,7 @@ inline QStringList parts() {
     return {"Background","Accent","Highlight","Cinema","Strand A","Strand B","Bloom","Resting","Glass","Text","Icons","Sliders","Meters","Direct","Arena","Studio"};
 }
 inline QMap<QString,QString> themes() {
-    return {{"Neon Drift","0b1026 52dfff ff58ae ffda62"},{"Arcveil","121827 63e8e3 b8a3ff ffba70"},{"Gruvbox","282828 fabd2f b8bb26 fe8019"},
+    return {{"Ember","0d0c0b ff842f ff5020 ffcd86"},{"Neon Drift","0b1026 52dfff ff58ae ffda62"},{"Arcveil","121827 63e8e3 b8a3ff ffba70"},{"Gruvbox","282828 fabd2f b8bb26 fe8019"},
       {"Catppuccin Mocha","1e1e2e cba6f7 89dceb f5c2e7"},{"Nord","2e3440 88c0d0 a3be8c ebcb8b"},
       {"Dracula","282a36 bd93f9 50fa7b ff79c6"},{"Tokyo Night","1a1b26 7aa2f7 9ece6a ff9e64"},
       {"Solarized Dark","002b36 2aa198 b58900 6c71c4"},{"Rosé Pine","191724 ebbcba c4a7e7 f6c177"}};
@@ -17,7 +17,7 @@ struct Look {
     bool glow=true,motion=true,compact=false,cards=true,meters=true,help=true;
     int alpha=233;
     void read(QSettings &s) {
-        auto list=themes().value(s.value("theme","Arcveil").toString(),themes()["Arcveil"]).split(' ');
+        auto list=themes().value(s.value("theme","Ember").toString(),themes()["Arcveil"]).split(' ');
         int idx[]={0,1,2,3,2,1,1,-1,0,-1,-1,1,-1,1,1,2};
         for(int i=0;i<16;i++){
             QColor base(idx[i]<0?"#f3f5ff":"#"+list[idx[i]]);
@@ -100,17 +100,88 @@ struct Fader:QSlider {
         double x=7+(width()-14.)*(value()-minimum())/(maximum()-minimum());
         auto c=look->c[11];
         p.setPen(QPen(QColor(255,255,255,38),2));p.drawLine(7,12,width()-7,12);
-        double beat=audio && look->meters && look->motion ? std::min(1.,audio->level*1.35):0.;
+        double beat=audio && look->meters && look->motion ? std::min(1.,sqrt(audio->level)*.85+.74*audio->flash*exp(-audio->age*8)):0.;
+        p.save();
+        p.setClipRect(QRectF(0,0,x,24));
         QLinearGradient fill(7,12,x,12);
-        fill.setColorAt(0,audio && c==look->c[1]?QColor("#3678ff"):c);
-        fill.setColorAt(1,c);
+        fill.setColorAt(0,audio && c==look->c[1]?(c==QColor("#ff842f")?look->c[2]:QColor("#3678ff")):c);
+        fill.setColorAt(1,blend(c,Qt::white,.16*beat));
         if(look->glow && x>7)for(int j=6;j>0;j--){
             p.setPen(QPen(fade(c,.042+.105*beat),2+j*(1.3+beat),Qt::SolidLine,Qt::RoundCap));p.drawLine(QPointF(7,12),QPointF(x,12));
         }
-        p.setPen(QPen(fill,2.2));if(x>7)p.drawLine(QPointF(7,12),QPointF(x,12));
-        p.setBrush(Qt::white);p.setPen(QPen(c,1));p.drawEllipse(QPointF(x,12),5.,5.);
+        p.setPen(QPen(fill,2.2+beat*1.5));if(x>7)p.drawLine(QPointF(7,12),QPointF(x,12));
+        p.restore();p.setBrush(Qt::white);p.setPen(QPen(c,1));p.drawEllipse(QPointF(x,12),5.,5.);
     }
     void adjust(QMouseEvent *e){setValue(minimum()+qRound((maximum()-minimum())*std::clamp((e->x()-7.)/(width()-14),0.,1.)));}
     void mousePressEvent(QMouseEvent *e) override {if(e->button()==Qt::LeftButton){setFocus();adjust(e);}}
     void mouseMoveEvent(QMouseEvent *e) override {if(e->buttons()&Qt::LeftButton)adjust(e);}
+};
+
+class Switch final: public QCheckBox {
+    QColor accent;
+public:
+    Switch(QColor color):accent(color){setFixedSize(34,22);setCursor(Qt::PointingHandCursor);}
+    bool hitButton(const QPoint &pos) const override {return rect().contains(pos);}
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(hasFocus()?QPen(Qt::white,1):QPen(Qt::NoPen));
+        p.setBrush(isChecked()?accent:QColor("#686873"));
+        p.drawRoundedRect(QRectF(1,2,32,18),9,9);
+        p.setPen(Qt::NoPen);p.setBrush(Qt::white);
+        p.drawEllipse(QPointF(isChecked()?24:10,11),7,7);
+    }
+};
+
+// A retained outgoing frame avoids rebuilding the mixer on every iris tick.
+struct IrisLayer : QWidget {
+    QPixmap still;
+    double radiusFraction=0;
+    bool reverse;
+    IrisLayer(QWidget *parent,QPixmap pix,bool back,double start,int span): QWidget(parent),still(pix),reverse(back) {
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        radiusFraction=start;
+        setGeometry(0,0,parent->width(),span);
+        show();
+        auto a=new QVariantAnimation(this);
+        a->setStartValue(radiusFraction); a->setEndValue(back?0.:1.);
+        a->setDuration(qMax(80,qRound(425*std::abs(start-(back?0.:1.)))));
+        QEasingCurve ease(QEasingCurve::BezierSpline);
+        ease.addCubicBezierSegment({.32,.03},{.19,1},{1,1});
+        a->setEasingCurve(ease);
+        connect(a,&QVariantAnimation::valueChanged,this,[this](QVariant v){radiusFraction=v.toDouble();update();});
+        connect(a,&QVariantAnimation::finished,this,&QObject::deleteLater);
+        a->start();
+    }
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
+        const QPointF origin(width()-29,28);
+        double r=radiusFraction*(hypot(width(),height())+2);
+        QPainterPath path;
+        if(!reverse)path.addRect(rect());
+        path.addEllipse(origin,r,r);
+        p.setClipPath(path);
+        p.drawPixmap(0,0,still);
+    }
+};
+struct PresetRail : QWidget {
+    double left,right;
+    QColor accent;
+    PresetRail(int from,int to,QColor color):left(from),right(from),accent(color) {
+        if(from==to)return;
+        auto a=new QVariantAnimation(this);
+        a->setDuration(350);a->setStartValue(0.);a->setEndValue(1.);
+        connect(a,&QVariantAnimation::valueChanged,this,[this,from,to](QVariant v){
+            double t=v.toDouble(), fast=1-pow(1-t,4), slow=1-pow(1-t,2.7);
+            left=from+(to-from)*(to>from?slow:fast);
+            right=from+(to-from)*(to>from?fast:slow);
+            update();
+        });
+        a->start(QAbstractAnimation::DeleteWhenStopped);
+    }
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
+        double step=(width()+6.)/4;
+        p.setPen(fade(accent,.4));p.setBrush(fade(accent,.16));
+        p.drawRoundedRect(QRectF(step*left+.5,.5,step*(1+right-left)-7,height()-1),9,9);
+    }
 };

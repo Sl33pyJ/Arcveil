@@ -5,7 +5,7 @@
 static volatile sig_atomic_t stopping=0;
 static void stop(int) {stopping=1;}
 const QStringList modes={"Direct","Arena","Studio","Cinema"};
-const QStringList tips={"Clean stereo with level protection","Preserve the game’s headphone positioning","Short reflections for a focused stage","Wider sides and stronger room reflections"};
+const QStringList tips={"Clean stereo with level protection","Preserve existing headphone positioning","Short reflections for a focused stage","Wider sides and stronger room reflections"};
 
 struct State {
     Mix mix;
@@ -28,6 +28,25 @@ class Mixer:public QWidget {
     QTimer tick,refresh;
     QFutureWatcher<Snapshot> watcher;
     QScrollArea *scroll;
+    QPointer<QWidget> previous;
+    QPointer<QPropertyAnimation> resizeMotion;
+    bool drawerChanged=false;
+    QMap<QString,int> priorMode;
+    void springHeight(int from,int to) {
+        if(resizeMotion)delete resizeMotion.data();
+        if(!look.motion || from==to){resize(width(),to);return;}
+        auto a=new QPropertyAnimation(this,"size",this);resizeMotion=a;
+        a->setStartValue(QSize(width(),from));a->setEndValue(QSize(width(),to));
+        a->setDuration(390);
+        QEasingCurve ease(QEasingCurve::OutBack);ease.setOvershoot(.84);
+        a->setEasingCurve(ease);a->start(QAbstractAnimation::DeleteWhenStopped);
+    }
+    void showEvent(QShowEvent *e) override {
+        QWidget::showEvent(e);
+        if(look.motion)springHeight(qRound(height()*.89),height());
+    }
+    int lastPage=-2;
+    bool editing=false;
     QList<QWidget*> visuals;
     QProcess updater;
     QString updateText="Check GitHub for stable releases",available;
@@ -140,7 +159,7 @@ class Mixer:public QWidget {
         auto &a=states[id];
         if(blocked.remove(id))a.link=true;
         else a.link=!a.link;
-        if(a.link) a.expanded=true;
+        drawerChanged=true;if(a.link) a.expanded=true;
         else release(id,scan());
         apply(id);rebuild();poll();
     }
@@ -187,7 +206,7 @@ class Mixer:public QWidget {
         connect(b,&QPushButton::clicked,this,fun);box->addWidget(b);return b;
     }
     void info(QBoxLayout *h,QString text) {
-        if(look.help)button(h,"i",text,[this,text]{QMessageBox::information(this,"Arcveil",text);});
+        if(look.help)button(h,"i",text,[this,text]{QMessageBox::information(this,"Arcveil",text);})->setFixedWidth(25);
     }
     DNA *dna(QBoxLayout *box,Motion &m,bool track=false) {
         auto v=new DNA(&look,&m,track);visuals<<v;box->addWidget(v);return v;
@@ -204,8 +223,9 @@ class Mixer:public QWidget {
     }
     void source(QVBoxLayout *box,QString id);
     void option(QVBoxLayout *box,QString name,QString k,bool fallback,QString hint){
-        auto h=row(box);auto b=new QCheckBox(name);
-        b->setChecked(prefs.value(k,fallback).toBool());h->addWidget(b);h->addStretch();info(h,hint);
+        auto h=row(box);label(h,name,13,true);info(h,hint);h->addStretch();
+        auto b=new Switch(look.c[1]);b->setAccessibleName(name);
+        b->setChecked(prefs.value(k,fallback).toBool());h->addWidget(b);
         connect(b,&QCheckBox::toggled,this,[this,k](bool v){prefs.setValue(k,v);rebuild();});
     }
     void options(QVBoxLayout *box);
@@ -235,7 +255,7 @@ void Mixer::source(QVBoxLayout *box,QString id){
     auto name=label(h,fontMetrics().elidedText(app.name,Qt::ElideRight,144),14,true);
     name->setToolTip(app.name);h->addStretch();
     if(a.link && !blocked.contains(id) && !pause){
-        button(h,modes[a.mix.mode],tips[a.mix.mode],[this,id]{states[id].expanded=!states[id].expanded;rebuild();},a.expanded);
+        button(h,modes[a.mix.mode],tips[a.mix.mode],[this,id]{drawerChanged=true;states[id].expanded=!states[id].expanded;rebuild();},a.expanded);
         button(h,"S","Solo among linked apps",[this,id]{solo=solo==id?QString():id;mixAll();rebuild();},solo==id);
     }
     button(h,blocked.contains(id)?"Retry":a.link?"−":"+",
@@ -247,9 +267,12 @@ void Mixer::source(QVBoxLayout *box,QString id){
         info(line,"The slider sets this app’s level. The filled portion glows with this app’s audio.");
 
         if(a.expanded) {
-            auto buttons=row(v);
+            int from=priorMode.contains(id)?priorMode.take(id):a.mix.mode;
+            auto rail=new PresetRail(look.motion?from:a.mix.mode,a.mix.mode,look.c[a.mix.mode==3?3:13+a.mix.mode]);
+            v->addWidget(rail);
+            auto buttons=new QHBoxLayout(rail);buttons->setSpacing(6);buttons->setContentsMargins(0,0,0,0);
             for(int i=0;i<4;i++){
-                auto b=button(buttons,modes[i],tips[i],[this,id,i]{states[id].mix.mode=i;apply(id);rebuild();},a.mix.mode==i);
+                auto b=button(buttons,modes[i],tips[i],[this,id,i]{priorMode[id]=states[id].mix.mode;drawerChanged=true;states[id].mix.mode=i;apply(id);rebuild();},a.mix.mode==i);
                 if(a.mix.mode==i)b->setStyleSheet("color:"+look.c[i==3?3:13+i].name()+";");
             }
             label(v,tips[a.mix.mode],11);
@@ -267,7 +290,7 @@ void Mixer::source(QVBoxLayout *box,QString id){
 
 void Mixer::options(QVBoxLayout *box){
     auto h=row(box);
-    QStringList tabs={"Style","Audio","Tray","General"};
+    QStringList tabs={"Style","Audio","Menu","General"};
     for(int i=0;i<4;i++)button(h,tabs[i],tabs[i],[this,i]{tab=i;rebuild();},tab==i);
     auto choice=[&](QString title,QString k,QStringList names,int fallback){
         auto r=row(box);label(r,title);r->addStretch();
@@ -275,13 +298,27 @@ void Mixer::options(QVBoxLayout *box){
         connect(cb,QOverload<int>::of(&QComboBox::activated),this,[this,k](int i){prefs.setValue(k,i);rebuild();});
     };
     if(tab==0){
+        auto header=row(box);label(header,"Appearance",14,true);info(header,"Choose a theme or customize individual colors.");header->addStretch();
+        button(header,editing?"Done":"Custom","Customize colors",[this]{editing=!editing;rebuild();},editing);
+        if(!editing){
         QHBoxLayout *r=nullptr; int n=0;
-        for(auto name:themes().keys()){
+        const QStringList order={"Neon Drift","Arcveil","Gruvbox","Catppuccin Mocha","Nord","Dracula","Tokyo Night","Solarized Dark","Rosé Pine","Ember"};
+        for(auto name:order){
             if(n++%2==0)r=row(box);
-            auto b=button(r,"●  "+name,name,[this,name]{prefs.setValue("theme",name);prefs.setValue("custom",false);rebuild();},
-                prefs.value("theme","Arcveil")==name && !prefs.value("custom").toBool());
-            b->setStyleSheet("color:#"+themes()[name].split(' ')[1]+";background:#"+themes()[name].split(' ')[0]+";");
+            auto b=button(r,name,name,[this,name]{prefs.setValue("theme",name);prefs.setValue("custom",false);rebuild();},
+                prefs.value("theme","Ember")==name && !prefs.value("custom").toBool());
+            auto colors=themes()[name].split(' ');
+            QPixmap dots(54,22);dots.fill(Qt::transparent);
+            QPainter paint(&dots);paint.setRenderHint(QPainter::Antialiasing);paint.setPen(Qt::NoPen);
+            for(int i=1;i<=3;i++){paint.setBrush(QColor("#"+colors[i]));paint.drawEllipse(1+16*(i-1),1,20,20);}
+            paint.end();dots.setDevicePixelRatio(2);b->setIcon(QIcon(dots));b->setIconSize(QSize(27,11));
+            QString edge=b->property("active").toBool()?"#"+colors[1]:"transparent";
+            b->setStyleSheet("text-align:left;color:#f3f5ff;background:#"+colors[0]+";border:1px solid "+edge+";");
         }
+        auto surfaces=row(box);
+        for(bool cards:{true,false})button(surfaces,cards?"Glass cards":"Single surface","Choose layout",[this,cards]{prefs.setValue("cards",cards);rebuild();},look.cards==cards);
+        info(surfaces,"Glass cards separate each source. Single surface removes the extra background.");
+        }else{
         auto colors=row(box);
         auto select=new QComboBox;select->addItems(parts());colors->addWidget(select,1);
         button(colors,"Custom…","Pick a color",[this,select]{
@@ -291,11 +328,11 @@ void Mixer::options(QVBoxLayout *box){
         });
         button(colors,"Reset","Clear custom colors",[this]{prefs.remove("ink");prefs.setValue("custom",false);rebuild();});
         option(box,"Use custom colors","custom",false,"Override individual colors on the selected theme.");
+        }
         auto line=row(box);label(line,"Transparency");
         slider(line,prefs.value("transparency",22).toInt(),0,75,"Transparency",[this](int n){
             prefs.setValue("transparency",n);setWindowOpacity(1-n*.006);
         });
-        option(box,"Glass cards","cards",true,"Separate the app rows with tinted surfaces. Turn off for a single surface.");
         option(box,"Compact mixer","compact",false,"Keep the output in the header and tighten rows.");
         option(box,"Glow effects","glow",true,"Add bloom around active strands and sliders.");
         option(box,"Animations","motion",true,"Turn off rotation and live tray motion.");
@@ -336,7 +373,7 @@ void Mixer::options(QVBoxLayout *box){
             }
             if(!ok){login->setChecked(!on);QMessageBox::warning(this,"Arcveil","Could not change startup. Check the install path and permissions.");}
         });
-        label(box,"Arcveil   ·   0.7.0",16,true);
+        label(box,"Arcveil   ·   0.8.0",16,true);
         choice("Check for updates","frequency",{"Manually","Daily","Weekly","Every two weeks","Monthly"},2);
         label(box,updateText)->setWordWrap(true);
         if(!installed && updater.state()==QProcess::NotRunning){
@@ -345,21 +382,42 @@ void Mixer::options(QVBoxLayout *box){
         }
         label(box,"sl33py_builds   /   GPL-3.0-only");
         label(box,"Press + to link. S isolates a linked app. Pause returns all streams to their previous outputs. Ctrl+Q quits.")->setWordWrap(true);
+        button(box,"Quit Arcveil","Release all audio and quit",[]{qApp->quit();});
         button(box,"GitHub and releases","Open project",[this]{QDesktopServices::openUrl(QUrl("https://github.com/Sl33pyJ/Arcveil/releases"));});
     }
 }
 
 void Mixer::render(){
     look.read(prefs);tray.setIcon(mark);
+    int page=settings?tab:-1;
+    bool switching=lastPage!=page;
+    bool iris=(lastPage==-1)!=(page==-1);
+    int priorHeight=height();
+    double start=settings?0.:1.;
+    int span=priorHeight;
+    if(auto layer=dynamic_cast<IrisLayer*>(previous.data());layer && iris){
+        start=layer->radiusFraction;
+        span=qMax(span,layer->height());
+        layer->hide();
+    }
+    QPixmap old;
+    if(lastPage!=-2 && switching && isVisible() && look.motion)old=scroll->grab();
+    if(previous)delete previous.data();
+    lastPage=page;
     setWindowOpacity(1-prefs.value("transparency",22).toInt()*.006);
     visuals.clear();
     int offset=scroll->verticalScrollBar()->value();
     auto body=new QWidget;
     auto box=new QVBoxLayout(body);box->setSpacing(look.compact?6:11);
     box->setContentsMargins(15,13,15,12);
-    auto h=row(box);label(h,"")->setPixmap(mark.pixmap(32,32));
+    auto h=row(box);QPixmap badge(60,60);badge.fill(Qt::transparent);
+    { QPainter icon(&badge);icon.setRenderHint(QPainter::Antialiasing);icon.setPen(Qt::NoPen);
+      icon.setBrush(QColor(0,0,0,85));icon.drawRoundedRect(badge.rect(),17,17);
+      icon.translate(30,30);icon.rotate(-40);auto still=look;still.motion=false;
+      drawDNA(icon,QRectF(-31,-19,62,38),still,Motion{}); }
+    badge.setDevicePixelRatio(2);label(h,"")->setPixmap(badge);
     label(h,settings?"Settings":"Arcveil",19,true);
-    if(settings||look.compact)dna(h,total)->setFixedSize(65,26);
+
     h->addStretch();
     if(!settings && !available.isEmpty())button(h,"Update","Open updates",[this]{settings=true;tab=3;rebuild();});
     auto coffee=button(h,"☕","Support sl33py_builds",[]{QDesktopServices::openUrl(QUrl("https://ko-fi.com/sl33pyt0ast"));});
@@ -384,17 +442,14 @@ void Mixer::render(){
         if(!solo.isEmpty())button(title,"Clear solo","Restore linked sources",[this]{solo.clear();mixAll();rebuild();});
         else {
             int n=0; for(auto &a:states)n+=bool(a.route);
-            label(title,pause?"Paused":QString::number(n)+" linked",11);
+            label(title,pause?"Paused":QString::number(n)+" connected",11);
         }
         if(current.apps.isEmpty()){
-            label(box,"Play music or start a game",15,true);
+            label(box,"Play a song or video",15,true);
             label(box,"Active playback streams will appear here.");
         }
         for(auto id:current.apps.keys())source(box,id);
     }
-    auto foot=row(box);label(foot,look.compact?fontMetrics().elidedText(current.label,Qt::ElideRight,225):"Arcveil   /   Linux",11);
-    foot->addStretch();
-    button(foot,"Quit","Release all audio and quit",[]{qApp->quit();});
     box->addStretch();
     setStyleSheet(QString(R"(
     QWidget {color:%1;font-family:"DejaVu Sans";font-size:12px;}
@@ -408,9 +463,37 @@ void Mixer::render(){
     QScrollBar:vertical {width:6px;background:transparent;} QScrollBar::handle:vertical {background:%5;}
     )").arg(look.c[9].name(),blend(look.c[0],look.c[1],.13).name(),look.c[0].name(),
         blend(look.c[0],look.c[2],.14).name(),look.c[1].name(),look.cards?blend(look.c[8],Qt::white,.06).name():"transparent"));
+    body->setMinimumHeight(body->sizeHint().height());
     scroll->setWidget(body);
-    resize(width(),qMin(QGuiApplication::primaryScreen()->availableGeometry().height()-60,body->sizeHint().height()+4));
-    scroll->verticalScrollBar()->setValue(offset);
+    auto bounds=screen()->availableGeometry();
+    int chrome=qMax(0,frameGeometry().height()-height());
+    int goal=qMin(bounds.height()-qMax(46,chrome)-12,body->sizeHint().height()+4);
+    if(isVisible() && switching && iris && look.motion){
+        if(resizeMotion)delete resizeMotion.data();
+        auto a=new QPropertyAnimation(this,"size",this);resizeMotion=a;
+        a->setDuration(qMax(80,qRound(425*std::abs(start-(settings?1.:0.)))));
+        a->setStartValue(size());a->setEndValue(QSize(width(),goal));
+        a->setEasingCurve(QEasingCurve::InOutCubic);
+        a->start(QAbstractAnimation::DeleteWhenStopped);
+    }else if(isVisible() && drawerChanged && !switching) springHeight(priorHeight,goal);
+    else { if(resizeMotion)delete resizeMotion.data(); resize(width(),goal); }
+    drawerChanged=false;
+    if(isVisible() && frameGeometry().bottom()>bounds.bottom()-5)
+        move(x(),qMax(bounds.top()+5,bounds.bottom()-frameGeometry().height()-5));
+    scroll->verticalScrollBar()->setValue(switching?0:offset);
+    if(!old.isNull() && iris){
+        previous=new IrisLayer(scroll,old,!settings,start,qMax(span,goal));
+    }else if(!old.isNull()){
+        auto snapshot=new QLabel(scroll);previous=snapshot;
+        previous->setAttribute(Qt::WA_TransparentForMouseEvents);
+        snapshot->setPixmap(old);previous->resize(old.size()/old.devicePixelRatio());
+        auto fade=new QGraphicsOpacityEffect(previous);previous->setGraphicsEffect(fade);
+        auto animation=new QPropertyAnimation(fade,"opacity",previous);
+        animation->setDuration(240);animation->setEasingCurve(QEasingCurve::InOutCubic);
+        animation->setStartValue(1.0);animation->setEndValue(0.0);
+        connect(animation,&QPropertyAnimation::finished,previous.data(),&QObject::deleteLater);
+        previous->show();animation->start();
+    }
 }
 
 Mixer::Mixer() {
@@ -419,7 +502,7 @@ Mixer::Mixer() {
     mark=QIcon(QCoreApplication::applicationDirPath()+"/Mark.png");
     if(!QFile::exists(QCoreApplication::applicationDirPath()+"/Mark.png"))mark=QIcon("../Art/Mark.png");
     setWindowIcon(mark);
-    setMinimumWidth(420);resize(438,360);
+    setMinimumWidth(390);resize(390,360);
     auto root=new QVBoxLayout(this);root->setContentsMargins(0,0,0,0);
     scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);root->addWidget(scroll);
     tray.setIcon(mark);tray.setToolTip("Arcveil");tray.setContextMenu(&menu);

@@ -67,11 +67,11 @@ if CommandLine.arguments.contains("--live-check") {
     let mixer = delegate.mixer
     mixer.preview = true
     mixer.output = "FiiO BTR7"
-    mixer.apps = [Source(id:"game",name:"Overwatch",processes:[],icon:NSImage(systemSymbolName:"gamecontroller.fill",accessibilityDescription:nil)),
+    mixer.apps = [Source(id:"browser",name:"Safari",processes:[],icon:NSImage(systemSymbolName:"safari.fill",accessibilityDescription:nil)),
                   Source(id:"music",name:"Music",processes:[],icon:NSImage(systemSymbolName:"music.note",accessibilityDescription:nil))]
-    mixer.selected = ["music","game"]
-    mixer.mixes = ["game":Mix(mode:1,volume:0.87),"music":Mix(mode:2,volume:0.36)]
-    mixer.levels = ["game":0.76,"music":0.31]
+    mixer.selected = ["music","browser"]
+    mixer.mixes = ["browser":Mix(mode:1,volume:0.87),"music":Mix(mode:2,volume:0.36)]
+    mixer.levels = ["browser":0.76,"music":0.31]
     let panel = Panel(mixer:mixer,expanded:"music",settings:CommandLine.arguments.contains("--settings"),page:CommandLine.arguments.contains("--audio") ? 1:CommandLine.arguments.contains("--general") ? 3:CommandLine.arguments.contains("--menu") ? 2:0).environment(\.colorScheme,.dark).background(LinearGradient(colors:[Color(white:0.36),Color(white:0.12)],startPoint:.topLeading,endPoint:.bottomTrailing)).clipShape(RoundedRectangle(cornerRadius:22))
     let renderer = ImageRenderer(content:panel)
     renderer.scale = 2

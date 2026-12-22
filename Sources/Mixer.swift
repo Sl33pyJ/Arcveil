@@ -47,6 +47,13 @@ struct MeterView<Content:View>:View {
         signal.sample(Double(peak),attack:Double(accent),at:now)
         return peak
     }
+    func volumePulse(_ id:String) -> Double {
+        if preview { return Double(levels[id] ?? 0) }
+        guard let source = sourceSignals[id] else { return 0 }
+        let now = ProcessInfo.processInfo.systemUptime
+        let hit = source.accents.last.map { $0.strength * exp(-max(0,now-$0.start)*8) } ?? 0
+        return min(1,source.frame(now).power*0.68 + hit*0.74)
+    }
     let readout = AudioReadout()
     var levels:[String:Float] {
         get { readout.values }
@@ -123,7 +130,7 @@ struct MeterView<Content:View>:View {
         meters?.invalidate()
         guard show else { sourceSignals.removeAll(); levels.removeAll(); return }
         sampleSignal()
-        meters = Timer.scheduledTimer(withTimeInterval:0.065,repeats:true) { [weak self] _ in
+        meters = Timer.scheduledTimer(withTimeInterval:1.0/30,repeats:true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let now = ProcessInfo.processInfo.systemUptime

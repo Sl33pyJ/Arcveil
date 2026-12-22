@@ -10,6 +10,7 @@ final class MixerWindow: NSPanel {
     private var startHeight: CGFloat = 0
     private var resizeStart: CFTimeInterval = 0
     private var duration: CFTimeInterval = 0.38
+    private var opening = false
     private var fadeFrom: CGFloat = 0
     private var link: CADisplayLink?
     private(set) var closing = false
@@ -32,20 +33,22 @@ final class MixerWindow: NSPanel {
         let t = min(1,max(0,(now-resizeStart)/duration))
         // One clock moves the lower edge. The header and every control keep their
         // natural size, and a reversal starts at the currently visible height.
-        let eased = t*t*(3-2*t)
-        let end:CGFloat = closing ? 18 : targetHeight
+        let eased = opening && !closing ? 1 - exp(-6*t)*(cos(7*t)+sin(7*t))*(1-t*t) : t*t*(3-2*t)
+        let end:CGFloat = closing ? startHeight*0.89 : targetHeight
         let height = startHeight + (end-startHeight)*eased
-        alphaValue = closing ? fadeFrom*(1-pow(t,5)) : fadeFrom+(1-fadeFrom)*min(1,t*3.5)
-        place(ceil(height))
+        alphaValue = closing ? fadeFrom*(1-eased) : fadeFrom+(1-fadeFrom)*min(1,t*2.7)
+        let scale = backingScaleFactor
+        place(min(budget.height,(height*scale).rounded(.up)/scale))
         if t >= 1 {
             if closing { finishDismiss() }
-            else { stopFrames(); invalidateShadow() }
+            else { opening = false; stopFrames(); invalidateShadow() }
         }
     }
     private var monitor: Any?
     private var local: Any?
     private var content: NSHostingView<AnyView>?
     private let mixer: Mixer
+    private let budget = PanelBudget()
     init(mixer: Mixer, showSettings:Bool = false) {
         self.mixer = mixer
         super.init(contentRect: NSRect(x:0,y:0,width:390,height:220),
@@ -60,7 +63,7 @@ final class MixerWindow: NSPanel {
         appearance = NSAppearance(named:.darkAqua)
         collectionBehavior = [.transient,.moveToActiveSpace,.fullScreenAuxiliary]
         animationBehavior = .none
-        let view = Panel(mixer:mixer,settings:showSettings,measure:{ [weak self] height in
+        let view = Panel(budget:budget,mixer:mixer,settings:showSettings,measure:{ [weak self] height in
             DispatchQueue.main.async { self?.resize(height) }
         })
         let host = NSHostingView(rootView:AnyView(view))
@@ -70,13 +73,13 @@ final class MixerWindow: NSPanel {
     }
     private func resize(_ height: CGFloat) {
         guard height > 0 else { return }
-        let nextHeight = ceil(height)
+        let nextHeight = min(budget.height,ceil(height))
         guard nextHeight != targetHeight else { return }
         targetHeight = nextHeight
         guard !closing else { return }
         startHeight = frame.height
         fadeFrom = alphaValue
-        duration = min(0.39,0.24+abs(targetHeight-startHeight)*0.00045)
+        duration = 0.36
         if isVisible && moves && !closing {
             resizeStart = CACurrentMediaTime()
             startFrames()
@@ -97,14 +100,18 @@ final class MixerWindow: NSPanel {
     }
     func present(_ button: NSStatusBarButton) {
         anchor = button
+        if let screen = button.window?.screen {
+            budget.height = screen.visibleFrame.height - 14
+        }
         mixer.showMeters(true)
         let reversing = closing
         closing = false
         ignoresMouseEvents = false
         stopFrames()
         resizeStart = 0
-        targetHeight = ceil(content?.fittingSize.height ?? 220)
-        startHeight = reversing ? frame.height : 18
+        targetHeight = min(budget.height,ceil(content?.fittingSize.height ?? 220))
+        opening = moves
+        startHeight = reversing ? frame.height : targetHeight*0.89
         fadeFrom = reversing ? alphaValue : 0
         alphaValue = moves ? fadeFrom:1
         place(moves ? startHeight : targetHeight)
@@ -112,7 +119,7 @@ final class MixerWindow: NSPanel {
         makeKeyAndOrderFront(nil)
         button.highlight(true)
         if moves {
-            duration = reversing ? 0.30 : 0.38
+            duration = reversing ? 0.30 : 0.39
             resizeStart = CACurrentMediaTime()
             startFrames()
         }
@@ -149,7 +156,7 @@ final class MixerWindow: NSPanel {
         ignoresMouseEvents = true
         fadeFrom = alphaValue
         startHeight = frame.height
-        duration = 0.29
+        duration = 0.235
         resizeStart = CACurrentMediaTime()
         startFrames()
     }

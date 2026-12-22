@@ -3,7 +3,7 @@ import SwiftUI
 enum Palette: String, CaseIterable {
     case neon = "Neon Drift"
     case arc = "Arcveil", gruv = "Gruvbox", mocha = "Catppuccin Mocha", nord = "Nord"
-    case dracula = "Dracula", tokyo = "Tokyo Night", solar = "Solarized Dark", rose = "Rosé Pine"
+    case dracula = "Dracula", tokyo = "Tokyo Night", solar = "Solarized Dark", rose = "Rosé Pine", ember = "Ember"
     var values: (Int,Int,Int,Int) {
         switch self {
         case .neon: (0x0b1026,0x52dfff,0xff58ae,0xffda62)
@@ -14,6 +14,7 @@ enum Palette: String, CaseIterable {
         case .dracula: (0x282a36,0xbd93f9,0x50fa7b,0xff79c6)
         case .tokyo: (0x1a1b26,0x7aa2f7,0x9ece6a,0xff9e64)
         case .solar: (0x002b36,0x2aa198,0xb58900,0x6c71c4)
+        case .ember: (0x0d0c0b,0xff842f,0xff5020,0xffcd86)
         case .rose: (0x191724,0xebbcba,0xc4a7e7,0xf6c177)
         }
     }
@@ -219,5 +220,32 @@ struct DotField: View {
             }
             context.fill(dots,with:.color(color.opacity(0.27)))
         }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+// Measure at the available height even when the hosting window is mid-resize.
+struct HeightBudget: Layout {
+    let limit: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews[0].sizeThatFits(.init(width:proposal.width,height:limit))
+    }
+    func placeSubviews(in bounds:CGRect,proposal:ProposedViewSize,subviews:Subviews,cache:inout ()) {
+        subviews[0].place(at:bounds.origin,anchor:.topLeading,proposal:.init(width:bounds.width,height:limit))
+    }
+}
+
+struct FittedPage<Content:View>:View {
+    let limit:CGFloat
+    @ViewBuilder var content:()->Content
+    var body:some View {
+        HeightBudget(limit:limit) {
+            ViewThatFits(in:.vertical) {
+                content().fixedSize(horizontal:false,vertical:true)
+                ScrollView(.vertical) { content().padding(.trailing,10) }
+                    .scrollIndicators(.visible,axes:.vertical)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(height:limit)
+            }
+        }
     }
 }

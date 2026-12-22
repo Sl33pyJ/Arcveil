@@ -7,7 +7,7 @@ A per-app stereo mixer for Linux desktops. Built in C++17 and Qt with a separate
 
 ## Install the preview
 
-[Download the x86-64 preview](https://github.com/Sl33pyJ/Arcveil/releases/tag/v0.7.0) for a modern glibc desktop (2.36 or newer). Use Desktop Mode on Bazzite. Start with **Arcveil-x86_64.AppImage**. Keep the file in a permanent location if using Launch at login.
+[Download the x86-64 preview](https://github.com/Sl33pyJ/Arcveil/releases/tag/v0.8.0) for a modern glibc desktop (2.36 or newer). Use Desktop Mode on Bazzite. Start with **Arcveil-x86_64.AppImage**. Keep the file in a permanent location if using Launch at login.
 
 ```sh
 chmod +x Arcveil-x86_64.AppImage
@@ -21,13 +21,13 @@ tar -xzf Arcveil-x86_64.tar.gz
 ./Arcveil/AppRun
 ```
 
-Run as your desktop user. The desktop supplies its graphics driver, fonts and a running **PipeWire with pipewire-pulse** or **PulseAudio** server. The bundles include pactl and Qt's X11 and Wayland plugins. If the desktop has no system tray, use the mixer window. To verify both downloads with the release checksum file, run `sha256sum -c SHA256SUMS` in the same directory.
+Run as your desktop user. The desktop supplies its graphics driver, fonts and a running **PipeWire with pipewire-pulse** or **PulseAudio** server. The bundles include pactl and Qt's X11 and Wayland plugins. If the desktop has no system tray, use the mixer window. To verify both downloads with the release checksum file, run `sha256sum --ignore-missing -c SHA256SUMS` in the same directory.
 
 ## First listen
 
 1. Select your normal headphones or speakers as the system output and start two apps playing. Start with a comfortable system volume. Releasing a source restores its original routing and can increase its volume.
 2. Click **+** on each source. Arcveil remembers links and mix settings. Each app's streams share a card when they report the same application ID.
-3. Choose **Direct** for clean stereo with volume control, **Arena** to preserve in-game positioning, **Studio** for short room reflections or **Cinema** for a larger space. Adjust depth and width in Studio or Cinema. Try Arena first with a game's own binaural renderer.
+3. Choose **Direct** for clean stereo with volume control, **Arena** to preserve existing spatial cues, **Studio** for short room reflections or **Cinema** for a larger space. Adjust depth and width in Studio or Cinema.
 4. **S** solos among linked apps only. Click again to clear. **Mute** affects that source. **−** disconnects and forgets its link. The pause button releases routing for all linked apps. **Ctrl+Q** quits.
 5. The gear opens Style, Audio, Tray and General. Audio defaults apply to new sources. Disable animations or enable Energy saver to reduce tray updates. Transparency affects the window and depends on desktop compositing.
 
@@ -39,7 +39,7 @@ Open **Settings → General** to choose a check interval or check now. The porta
 
 The mixer reads the [PulseAudio-compatible server](https://docs.pipewire.org/page_protocol_pulse.html) through pactl. Each link creates a temporary [virtual stereo output](https://docs.pipewire.org/page_pulse_module_null_sink.html). Its monitor feeds a 48 kHz float processor that plays to the system default output. Arcveil moves the selected streams and restores their previous destinations on release. It does not install persistent server rules.
 
-This is stereo virtualization. It cannot recover discrete rear or height channels from a stereo mix. Native PipeWire streams outside the Pulse interface, exclusive ALSA and JACK clients may be invisible or refuse moves. Each worker adds buffering and processing cost. Device latency and game performance need testing on your hardware. Keep your real output selected. If a forced kill leaves an app silent, use the desktop audio mixer to move it back to your real output and log out and back in to clear temporary modules.
+This is stereo virtualization. It cannot recover discrete rear or height channels from a stereo mix. Native PipeWire streams outside the Pulse interface, exclusive ALSA and JACK clients may be invisible or refuse moves. Each worker adds buffering and processing cost. Device latency needs testing on your hardware. Keep your real output selected. If a forced kill leaves an app silent, use the desktop audio mixer to move it back to your real output and log out and back in to clear temporary modules.
 
 ## Build from the repository root
 
@@ -64,4 +64,4 @@ SERVER=pulse bash tests/session.sh python3 tests/routing.py
 bash tests/session.sh python3 tests/routing.py xvfb-run -a bash tests/gui.sh
 ```
 
-Preview checks used Debian 12 on emulated x86-64, synthetic streams and a virtual X11 display. The extracted bundle also passed offscreen startup checks in Arch and Fedora 43 containers. Bazzite, native Wayland, game latency and physical audio devices remain unverified. Report issues with your distro, desktop, sound server and affected app.
+Preview checks used Debian 12 on emulated x86-64, synthetic streams and a virtual X11 display. The extracted bundle also passed offscreen startup checks in Arch and Fedora 43 containers. Bazzite, native Wayland, end-to-end latency and physical audio devices remain unverified. Report issues with your distro, desktop, sound server and affected app.

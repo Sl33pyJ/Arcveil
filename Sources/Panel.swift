@@ -24,12 +24,17 @@ struct IconAction: View {
     }
 }
 
+@MainActor final class PanelBudget: ObservableObject {
+    @Published var height:CGFloat = NSScreen.main.map { $0.visibleFrame.height-14 } ?? 800
+}
+
 struct Panel: View {
+    @ObservedObject var budget = PanelBudget()
     @ObservedObject var mixer: Mixer
     @State var expanded: String?
     @State var settings = false
     @ObservedObject private var releases = ReleaseCheck.shared
-    @AppStorage("palette") var preset = Palette.arc
+    @AppStorage("palette") var preset = Palette.ember
     @AppStorage("customInk") var customInk = ""
     @AppStorage("useCustomInk") var custom = false
     @State var editingInk = false
@@ -63,16 +68,12 @@ struct Panel: View {
     var body: some View {
         VStack(spacing:12) {
             HStack(spacing:3) {
-                liveHelix.frame(width:31,height:19).rotationEffect(.degrees(-40))
+                Helix(color:ice,secondary:lilac,signal:StrandSignal(),glow:false,moves:false).frame(width:31,height:19).rotationEffect(.degrees(-40))
                     .frame(width:30,height:30)
                     .background(.black.opacity(0.35),in:RoundedRectangle(cornerRadius:9))
                     .overlay(RoundedRectangle(cornerRadius:9).strokeBorder(.white.opacity(0.14)))
                     .padding(.trailing,3)
                 Text(settings ? "Settings" : "Arcveil").contentTransition(.opacity).font(.system(size:18,weight:.semibold,design:.rounded))
-                if settings || compact {
-                    liveHelix
-                        .frame(width:59,height:23).padding(.leading,5)
-                }
                 Spacer()
                 IconAction(glyph:"cup.and.saucer",label:"Support sl33py_builds") {
                     NSWorkspace.shared.open(URL(string:"https://ko-fi.com/sl33pyt0ast")!)
@@ -81,16 +82,17 @@ struct Panel: View {
                     mixer.togglePause()
                 }
                 if !settings && releases.available != nil {
-                    Button("Update") { page = 3; settings = true }.controlSize(.small)
+                    Button("Update") { page = 3; withAnimation(motion) { settings = true } }.controlSize(.small)
                 }
                 IconAction(glyph:settings ? "chevron.backward":"gearshape.fill",label:settings ? "Close settings":"Settings",active:settings) {
-                    withAnimation(motion == nil ? nil : .easeInOut(duration:0.36)) { settings.toggle() }
+                    withAnimation(motion == nil ? nil : .timingCurve(0.32,0.03,0.19,1,duration:0.425)) { settings.toggle() }
                 }
             }
             ZStack(alignment:.top) {
                 if settings {
-                    preferences.transition(motion == nil ? .identity : .unroll).zIndex(1)
+                    preferences.transition(motion == nil ? .identity : .iris(outside:false,extent:budget.height)).zIndex(1)
                 } else {
+                    FittedPage(limit:max(90,budget.height-76)) {
                     VStack(spacing:12) {
                         if !compact {
                             HStack {
@@ -125,23 +127,15 @@ struct Panel: View {
                         }.padding(.horizontal,4)
                         if mixer.apps.isEmpty {
                             VStack(spacing:7) {
-                                liveHelix.frame(width:68,height:27)
-                                Text("Play a song or start a game").font(.headline)
+                                Image(systemName:"music.note").font(.title2).foregroundStyle(ice)
+                                Text("Play a song or video").font(.headline)
                                 Text("Pick a source here to mix it.").foregroundStyle(.secondary)
                             }.padding(.vertical,20)
                         } else {
-                            if mixer.apps.count > 2 {
-                                ScrollViewReader { reader in
-                                    ScrollView { rows.padding(.vertical,4) }.frame(height:340)
-                                        .onChange(of:expanded) { _, id in
-                                            if let id { withAnimation(motion) { reader.scrollTo(id,anchor:.center) } }
-                                        }
-                                }
-                            } else { rows }
+                            rows
                         }
-                    }.transition(motion == nil ? .identity : .asymmetric(
-                        insertion:.opacity.animation(.easeOut(duration:0.14).delay(0.20)),
-                        removal:.opacity.animation(.easeIn(duration:0.11))))
+                    }
+                    }.transition(motion == nil ? .identity : .iris(outside:true,extent:budget.height))
                 }
             }
         }.padding(15).frame(width:390).foregroundStyle(palette[.text])
@@ -208,7 +202,7 @@ struct Panel: View {
                 Text(app.name).lineLimit(1).font(.system(size:13,weight:.medium)).help(app.name)
                 Spacer(minLength:2)
                 if linked {
-                    Button(m.scene.name) { withAnimation(motion) { expanded = expanded == id ? nil : id } }
+                    Button(m.scene.name) { withAnimation(motion == nil ? nil : .spring(duration:0.39,bounce:0.14)) { expanded = expanded == id ? nil : id } }
                         .buttonStyle(Bloom(color:tint)).foregroundStyle(tint).font(.caption.bold())
                         .padding(.horizontal,9).padding(.vertical,5).background(tint.opacity(0.12),in:Capsule())
                     IconAction(glyph:"headphones",label:mixer.solo==id ? "Clear solo":"Solo \(app.name)",active:mixer.solo==id) {
@@ -226,13 +220,13 @@ struct Panel: View {
                     }
                     MeterView(readout:mixer.readout) {
                         Fader(value:binding(id,\.volume),range:0...1,tint:tint,
-                              pulse:meters && motion != nil && !m.mute ? Double(mixer.levels[id] ?? 0):0,volumeTrack:true)
+                              pulse:meters && motion != nil && !m.mute ? mixer.volumePulse(id):0,volumeTrack:true)
                             .accessibilityLabel("Volume")
                     }
                     percentage(m.volume).font(.caption).frame(width:36)
                     Info("App volume","Drag the slider to set volume. The filled portion glows with this app’s audio. The speaker mutes it without changing your Mac’s volume. Open the sliders for listening modes.")
                     IconAction(glyph:"slider.horizontal.3",label:"Room settings",active:expanded==id) {
-                        withAnimation(motion) { expanded = expanded==id ? nil:id }
+                        withAnimation(motion == nil ? nil : .spring(duration:0.39,bounce:0.14)) { expanded = expanded==id ? nil:id }
                     }
                 }
                 if expanded==id {
@@ -247,21 +241,20 @@ struct Panel: View {
                                         Text(scene.name).font(.caption.weight(.medium))
                                     }.frame(maxWidth:.infinity).padding(.vertical,7)
                                         .foregroundStyle(scene==m.scene ? tint:.white.opacity(0.72))
-                                        .background(tint.opacity(scene==m.scene ? 0.19:0.045),in:RoundedRectangle(cornerRadius:10))
-                                        .overlay(RoundedRectangle(cornerRadius:10).strokeBorder(tint.opacity(scene==m.scene ? 0.42:0)))
+                                        .background(tint.opacity(0.045),in:RoundedRectangle(cornerRadius:10))
                                         .shadow(color:tint.opacity(bloom && scene==m.scene ? 0.48:0),radius:6)
                                 }.buttonStyle(Bloom(color:tint)).accessibilityAddTraits(scene==m.scene ? .isSelected:[])
                             }
-                        }
+                        }.background(StretchSelection(index:Int(m.scene.rawValue),tint:tint,moves:motion != nil))
                         HStack {
                             Text(m.scene.hint).font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading).fixedSize(horizontal:false,vertical:true)
-                            Info("Listening modes","Direct plays stereo with your volume setting. Arena leaves game positioning intact. Studio and Cinema add room reflections. These controls affect only this app.")
+                            Info("Listening modes","Direct plays stereo with your volume setting. Arena preserves existing spatial cues. Studio and Cinema add room reflections. These controls affect only this app.")
                         }
                         if m.mode>=2 {
                             adjust("Depth",binding(id,\.depth),0...1)
                             adjust("Width",binding(id,\.width),0.7...1.3)
                         }
-                    }.transition(reveal)
+                    }.transition(motion == nil ? .identity : .opacity.combined(with:.scale(scale:0.94,anchor:.top)))
                 }
             }
         }.padding(compact ? 7:11)

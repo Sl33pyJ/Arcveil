@@ -1,93 +1,103 @@
-<div align="center">
+![Arcveil · Ember 0.8.0 · Per-app audio for macOS and Linux](Art/Ember.svg)
 
-<img src="Art/Mark.png" width="104" alt="Arcveil helix icon">
+<p align="center">
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.8.0/Arcveil-0.8.0-arm64.zip"><b>Download for Mac</b></a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.8.0/Arcveil-x86_64.AppImage"><b>Linux AppImage</b></a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.8.0/Arcveil-x86_64.tar.gz">Portable Linux</a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.8.0/SHA256SUMS">Checksums</a>
+</p>
 
-# Arcveil
+**Turn down a browser, bring a vocal forward, or listen to one app on its own.** Arcveil keeps a separate mix for each linked app in your menu bar or desktop tray. Audio stays on your computer. No subscription or account required.
 
-**Keep the game in focus. Give your music a room.**
+<table>
+<tr>
+<td width="49%" align="center"><img src="Art/Ember.gif" width="370" alt="Ember mixer opening, adjusting the mix and revealing appearance settings through the iris transition"></td>
+<td valign="middle">
 
-A per-app spatial audio mixer for Apple Silicon Macs and Linux desktops, made by **sl33py_builds**.
+### Inside Ember
 
-[Download for Mac](https://github.com/Sl33pyJ/Arcveil/releases/download/v0.7.0/Arcveil-0.7.0-arm64.zip) · [Linux preview](https://github.com/Sl33pyJ/Arcveil/releases/tag/v0.7.0) · [Report an issue](https://github.com/Sl33pyJ/Arcveil/issues) · [Support development](https://ko-fi.com/sl33pyt0ast)
+<img src="Art/EmberTray.gif" width="43" alt="Animated helix tray icon">
 
-<img src="Art/Preview.png" width="390" alt="Arcveil mixer with Arena on a game and Studio on music">
+**Watch the mix**<br>
+Each app lights up its own volume fill. The rest of the track stays quiet. The output helix follows the combined activity.
 
-<sub>Rendered from the app with example sources and levels.</sub>
+**Keep your place**<br>
+Switch between the mixer and settings with an iris transition. Open a source to fine-tune its room sound.
 
-</div>
+**Make it yours**<br>
+Pick from ten palettes, customize the colors and choose glass cards or a single surface. Adjust the tint, glow and motion independently.
 
-## Linux preview
+**Travel light**<br>
+Use compact mode, lower the icon refresh rate or switch animation off.
 
-[Download the x86-64 AppImage](https://github.com/Sl33pyJ/Arcveil/releases/download/v0.7.0/Arcveil-x86_64.AppImage) · [Portable archive](https://github.com/Sl33pyJ/Arcveil/releases/download/v0.7.0/Arcveil-x86_64.tar.gz) · [Setup, testing and limitations](linux/README.md)
+[Static mixer preview](Art/Preview.png) · [Appearance](Art/Appearance.png)
 
-Link apps independently on PipeWire with pipewire-pulse or PulseAudio. Choose Direct, Arena, Studio or Cinema per source. Watch the filled volume tracks glow with playback, solo a source, and customize the tray, colors and layout. The Linux preview targets modern glibc desktops. Use Desktop Mode on Bazzite.
+</td>
+</tr>
+</table>
 
-<img src="Art/Linux.png" width="350" alt="Linux mixer with two test streams"> <img src="Art/LinuxSettings.png" width="350" alt="Linux theme and transparency controls">
+*The animation uses the macOS interface with simulated audio levels. Linux uses native Qt controls and desktop compositing.*
 
-## Stay current
+## First listen
 
-Open **Settings → General → Updates**. Arcveil checks the latest stable GitHub release weekly while running. Choose manual, daily, weekly, every two weeks or every 30 days. Checks contact GitHub. Audio stays local. Select **Check now** to check immediately. When available, choose **Install update**, then quit and reopen. Installation requires a writable application location. Downloads are checked against GitHub’s SHA-256 asset digest. Older versions require a one-time manual download.
+| Platform | Getting started |
+| --- | --- |
+| **macOS 15+** · Apple Silicon | Unzip and move Arcveil into Applications. Quit other process-tap mixers. Allow system audio capture when prompted. This build is ad hoc signed and unnotarized, so macOS may block it. |
+| **Linux preview** · x86-64 | Use a glibc 2.36+ desktop with PipeWire and pipewire-pulse, or PulseAudio. Make the AppImage executable or extract the portable archive and run Arcveil/AppRun. [Linux setup and troubleshooting](linux/README.md) |
 
-<img src="Art/Updates.png" width="330" alt="Update settings on macOS">
+1. Start playback in two apps. Click **+** beside each source you want to control. Browser tabs may share a source.
+2. Keep the browser on **Direct** and try **Studio** on your music player. Raise depth gradually while listening to a centered voice.
+3. **Solo** isolates one linked app. **Disconnect** forgets its link. **Pause** releases all routes and can restore louder app volumes.
 
-## Choose your glass on macOS
+## Choose a sound per source
 
-Open the gear to switch between Glass cards and Single surface, adjust menu transparency (right makes it clearer), or hide the output header in compact mode. Choose Neon Drift, Arcveil, Gruvbox, Catppuccin Mocha, Nord, Dracula, Tokyo Night, Solarized Dark or Rosé Pine. Native Liquid Glass requires macOS 26 or newer. Earlier versions use a translucent material. macOS Reduce Transparency overrides the slider. Focus a slider and use the arrow keys for one-percent steps.
+| Mode | What you hear |
+| --- | --- |
+| **Direct** | Original stereo with mixer gain. Use it as your reference. |
+| **Arena** | Preserves timing and existing spatial cues in binaural recordings. Like Direct, it skips the room processor. |
+| **Studio** | Short, filtered wall reflections with a focused center. Adjust depth and width separately. |
+| **Cinema** | A larger sense of space with stronger side reflections. |
 
-<img src="Art/Appearance.png" width="350" alt="Neon Drift appearance settings">
+Studio and Cinema mix the original stereo signal with three mirrored pairs of measured ear responses. The reflections arrive once, without a feedback loop. This is a stereo effect for headphones. It cannot decode Atmos or restore missing surround channels.
 
-Each source lights up its own volume slider as sound plays. The thumb stays at the volume you selected. The unfilled track stays dim. Toggle **Reactive volume glow** in Menu on Mac or Tray on Linux.
+## Performance
 
-In **Style → Custom**, choose an element and use RGB sliders or a six-digit hex value. You can customize 16 colors, including the two DNA strands, their bloom, slider fill, reactive glow and sound modes. Choosing a preset disables the overrides. Return to Custom and choose **Use custom** to reapply them.
+**One second of stereo audio at 48 kHz** took the following median processing time on an Apple M4 Pro. Lower is faster.
 
-In **Style**, toggle compact mode, glow and animation independently. **Audio** sets the mode, volume and room controls for newly linked apps. Existing mixes keep their own settings. **Menu** controls the menu bar icon and volume glow. The coffee shortcut stays in the header. **General** includes login startup, the Show info buttons switch, keyboard help, release links and Quit.
+| Direct | Arena | Studio | Cinema |
+| ---: | ---: | ---: | ---: |
+| 0.10 ms | 0.11 ms | 4.69 ms | 4.68 ms |
 
-Right-click or Control-click the menu bar icon for the mixer, Settings, pause or resume, Clear Solo when active, compact mode and Quit. Pausing returns playback to macOS, so muted apps can become audible.
+These are offline renderer timings for one source in an optimized macOS build. They exclude capture, playback, drawing and scheduling. They do **not** measure total CPU usage or device latency.
 
-<img src="Art/Helix.gif" width="112" alt="Helix with simulated pulses">
+- **macOS** uses Core Audio process taps without a virtual driver. Energy saver caps the animated icon at six updates per second.
+- **Linux** uses one temporary stereo output and a 48 kHz processing worker per linked app. Extra routes add buffering and work. Exclusive ALSA and JACK clients may be unavailable.
+- **Both** let you turn off reactive glow and animation without changing the mix.
 
-Enable **Menu → Live audio icon** to put the mixer’s double helix in the menu bar. The default **Pulse** style follows the same audio as the mixer, compact header and Settings. White strands widen with louder sounds. Each accent sends a wave of theme color along them, then the strands settle back to white in silence. Choose **Helix** for continuous color. Choose **Bars** for a five-bar level history. All three styles use existing audio taps, return to your chosen symbol in silence and respect macOS Reduce Motion. Energy saver limits updates to 6 per second. The live icon starts off to save power. Pick the DNA idle icon and turn off Live audio icon for a still helix.
+[See all four sample rates, test results and reproduction steps →](docs/performance.md)
 
-## One output, separate mixes
+## On the desktop
 
-Connect the apps you want to control. Set volume, mute or solo a source, and change its listening mode while audio plays. Arcveil follows the default macOS output and remembers mix settings locally. The header shows playback activity and the gear opens compact mode and quick help.
+<p align="center">
+<img src="Art/Linux.png" width="43%" alt="Linux mixer with two test streams">
+<img src="Art/LinuxSettings.png" width="43%" alt="Linux Ember appearance controls">
+</p>
 
-| Mode | Best for | Processing |
-| --- | --- | --- |
-| Direct | Reference listening | Mixer gain with peak protection |
-| Arena | Games with built-in headphone positioning | Same direct signal path to preserve timing |
-| Studio | Music and dialogue | Short, filtered reflections with adjustable depth and stereo width |
-| Cinema | Films and stereo soundtracks | Stronger wall reflections and wider sides |
+Open [Settings → General](Art/Updates.png) to check stable GitHub releases manually, daily, weekly, every two weeks or monthly. You choose when to install. Linux portable updates require Python 3 and write access.
 
-Studio and Cinema keep the direct signal and send a band-limited copy through three mirrored pairs of measured ear responses. The reflected sound arrives after the original, with no feedback loop. This is a stereo room effect. It cannot decode Atmos or reconstruct missing game object positions.
+## Build from source
 
-## First listen on macOS
-
-1. Download the ZIP, extract it and move Arcveil into Applications. Requires Apple Silicon and macOS 15 or newer. This early build is ad hoc signed and unnotarized. macOS may block the downloaded build. You can also build from source below.
-2. Quit other process-tap mixers. Start playback, click the Arcveil icon in the menu bar and use **+** beside each source. Allow system audio capture when macOS asks.
-3. For a game with its own headphone renderer, select **Arena**. For a music player, try **Studio** at 35% volume and 40% depth. Adjust to taste.
-4. The headphone button solos among connected sources. The link button releases one source. Pause releases all routes to macOS, which restores their original app volumes. Connected sources with stable app IDs automatically rejoin during playback. Disconnect to forget an app.
-
-## Mac preview release
-
-The first build targets stereo floating-point output. Some browser processes may appear under a helper name and multiple tabs can share a source. The mixer does not record audio to disk or send it over the network. The app uses Core Audio process taps without a virtual driver.
-
-Offline tests cover 44.1, 48, 96 and 192 kHz, direct timing, independent processing, block sizes, reflection decay, mute and peak bounds. On a MacBook Pro, simultaneous Safari and IINA playback passed an in-process comparison of the input and rendered samples. Each Direct stream remained unchanged when switching the other stream. This checks digital processing. Perceived localization, device latency and game compatibility depend on your setup.
-
-## Build and test on macOS
-
-Use the Swift compiler and macOS SDK from Xcode 26 or newer. No third-party packages are required.
+On Apple Silicon, use Xcode 26 or newer. No third-party Swift packages are needed.
 
 ```sh
 bash build.sh
 open build/Arcveil.app
-swiftc -O Sources/Space.swift Sources/Reflection.swift Sources/EarData.swift Tests/Signal.swift -o build/check
-build/check
-swiftc -target arm64-apple-macos15.0 $(ls Sources/*.swift | grep -v /main.swift) Tests/Release.swift -o build/release-test
-build/release-test 0.7.0
-python3 scripts/check-platforms.py
 ```
 
-## Credits
+For Linux, follow the [C++17 and Qt build guide](linux/README.md#build-from-the-repository-root). See [verification](docs/performance.md) for audio, update and platform checks.
 
-Arcveil source is released under [GPLv3](LICENSE). The measured responses come from [Bill Gardner and Keith Martin’s KEMAR data](https://sound.media.mit.edu/resources/KEMAR.html), copyright 1994 MIT Media Laboratory. See [NOTICE](NOTICE).
+---
+
+Made by **sl33py_builds**　·　[Support on Ko-fi](https://ko-fi.com/sl33pyt0ast)　·　[Release notes](https://github.com/Sl33pyJ/Arcveil/releases)　·　[GPLv3](LICENSE)
+
+Measured responses from [Bill Gardner and Keith Martin’s KEMAR data](https://sound.media.mit.edu/resources/KEMAR.html), copyright 1994 MIT Media Laboratory. See [NOTICE](NOTICE).

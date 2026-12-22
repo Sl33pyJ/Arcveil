@@ -5,9 +5,9 @@ import Synchronization
 enum Scene: Int, CaseIterable {
     case direct, arena, studio, cinema
     var name: String { ["Direct","Arena","Studio","Cinema"][rawValue] }
-    var glyph: String { ["power","gamecontroller","music.note","film"][rawValue] }
+    var glyph: String { ["power","headphones","music.note","film"][rawValue] }
     var hint: String {
-        ["Original stereo with mixer volume.", "Keeps game timing intact. Use in-game headphone audio.",
+        ["Original stereo with mixer volume.", "Preserves timing and existing spatial cues.",
          "Short wall reflections with a focused vocal center.", "A deeper room with wider side reflections."][rawValue]
     }
 }

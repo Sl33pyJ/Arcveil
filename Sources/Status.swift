@@ -34,7 +34,7 @@ struct LevelTrail {
         helix = !prefs.bool(forKey:"barMeter")
         let nextPulse = helix && !prefs.bool(forKey:"fullColorIcon")
         if nextPulse != pulse { lastSymbol = ""; pulse = nextPulse }
-        let palette = Palette(rawValue:prefs.string(forKey:"palette") ?? "") ?? .arc
+        let palette = Palette(rawValue:prefs.string(forKey:"palette") ?? "") ?? .ember
         let nextColors = Ink(palette,prefs.bool(forKey:"useCustomInk") ? prefs.string(forKey:"customInk") ?? "" : "").strands
         let previousGlow = glow
         if nextColors != colors { lastSymbol = ""; colors = nextColors }
