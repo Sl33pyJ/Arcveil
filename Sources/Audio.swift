@@ -25,7 +25,7 @@ enum Hardware {
         return p?.takeRetainedValue() as String? ?? ""
     }
     static var device: AudioObjectID { read(system,kAudioHardwarePropertyDefaultOutputDevice,UInt32(0)) }
-    static func sources() -> [Source] {
+    static func sources(input:Bool = false) -> [Source] {
         var key = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyProcessObjectList, mScope: kAudioObjectPropertyScopeGlobal, mElement: 0)
         var bytes: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(system,&key,0,nil,&bytes) == 0, bytes > 0 else { return [] }
@@ -33,7 +33,7 @@ enum Hardware {
         guard AudioObjectGetPropertyData(system,&key,0,nil,&bytes,&ids) == 0 else { return [] }
         var apps = [String:Source]()
         let parents = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
-        for id in ids where read(id,kAudioProcessPropertyIsRunningOutput,UInt32(0)) != 0 {
+        for id in ids where read(id,input ? kAudioProcessPropertyIsRunningInput:kAudioProcessPropertyIsRunningOutput,UInt32(0)) != 0 {
             let pid = read(id,kAudioProcessPropertyPID,Int32(0))
             guard pid > 0, pid != getpid() else { continue }
             let app = NSRunningApplication(processIdentifier: pid)

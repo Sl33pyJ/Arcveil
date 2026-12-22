@@ -5,3 +5,6 @@ by Bill Gardner and Keith Martin, copyright 1994 MIT Media Laboratory.
 https://sound.media.mit.edu/resources/KEMAR.html
 The data is free to use with attribution to the authors in research or commercial applications.
 Source files from diffuse.zip at elevation 0, azimuths 30, 110 and 145 degrees.
+
+The imported Monkeytype theme collection is credited in Themes/NOTICE.txt.
+Original palette source is retained in Themes/upstream-themes.ts under GPLv3.

@@ -33,7 +33,7 @@ final class MixerWindow: NSPanel {
         let t = min(1,max(0,(now-resizeStart)/duration))
         // One clock moves the lower edge. The header and every control keep their
         // natural size, and a reversal starts at the currently visible height.
-        let eased = opening && !closing ? 1 - exp(-6*t)*(cos(7*t)+sin(7*t))*(1-t*t) : t*t*(3-2*t)
+        let eased = opening && !closing ? 1 - exp(-6*t)*(cos(7*t)+sin(7*t))*(1-t*t) : (closing ? t*t*(3-2*t) : 1-(1-t)*(1-t)*(1-t))
         let end:CGFloat = closing ? startHeight*0.89 : targetHeight
         let height = startHeight + (end-startHeight)*eased
         alphaValue = closing ? fadeFrom*(1-eased) : fadeFrom+(1-fadeFrom)*min(1,t*2.7)
@@ -79,7 +79,7 @@ final class MixerWindow: NSPanel {
         guard !closing else { return }
         startHeight = frame.height
         fadeFrom = alphaValue
-        duration = 0.36
+        duration = 0.19
         if isVisible && moves && !closing {
             resizeStart = CACurrentMediaTime()
             startFrames()
@@ -119,7 +119,7 @@ final class MixerWindow: NSPanel {
         makeKeyAndOrderFront(nil)
         button.highlight(true)
         if moves {
-            duration = reversing ? 0.30 : 0.39
+            duration = reversing ? 0.19 : 0.275
             resizeStart = CACurrentMediaTime()
             startFrames()
         }
@@ -156,7 +156,7 @@ final class MixerWindow: NSPanel {
         ignoresMouseEvents = true
         fadeFrom = alphaValue
         startHeight = frame.height
-        duration = 0.235
+        duration = 0.165
         resizeStart = CACurrentMediaTime()
         startFrames()
     }

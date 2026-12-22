@@ -1,4 +1,6 @@
-# Arcveil 0.8.0 performance
+# Arcveil performance
+
+Renderer measurements below were collected for 0.8.0. Version 0.9.0 retains that DSP and adds microphone controls, visibility settings and a media widget. These numbers exclude those interface and control features.
 
 [Back to Arcveil](../README.md) · [Benchmark source](../Tests/Benchmark.swift) · [Linux verification](../linux/README.md#verification)
 
@@ -38,7 +40,7 @@ swiftc -O Sources/Space.swift Sources/Reflection.swift Sources/EarData.swift Tes
 build/check
 for test in Fit WindowCheck Release; do
   swiftc -target arm64-apple-macos15.0 $(ls Sources/*.swift | grep -v /main.swift) Tests/$test.swift -o build/$test
-  build/$test 0.8.0
+  build/$test 0.9.0
 done
 python3 scripts/check-platforms.py
 ```

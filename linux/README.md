@@ -7,7 +7,7 @@ A per-app stereo mixer for Linux desktops. Built in C++17 and Qt with a separate
 
 ## Install the preview
 
-[Download the x86-64 preview](https://github.com/Sl33pyJ/Arcveil/releases/tag/v0.8.0) for a modern glibc desktop (2.36 or newer). Use Desktop Mode on Bazzite. Start with **Arcveil-x86_64.AppImage**. Keep the file in a permanent location if using Launch at login.
+[Download the x86-64 preview](https://github.com/Sl33pyJ/Arcveil/releases/tag/v0.9.0) for a modern glibc desktop (2.36 or newer). Use Desktop Mode on Bazzite. Start with **Arcveil-x86_64.AppImage**. Keep the file in a permanent location if using Launch at login.
 
 ```sh
 chmod +x Arcveil-x86_64.AppImage
@@ -31,6 +31,14 @@ Run as your desktop user. The desktop supplies its graphics driver, fonts and a 
 4. **S** solos among linked apps only. Click again to clear. **Mute** affects that source. **−** disconnects and forgets its link. The pause button releases routing for all linked apps. **Ctrl+Q** quits.
 5. The gear opens Style, Audio, Tray and General. Audio defaults apply to new sources. Disable animations or enable Energy saver to reduce tray updates. Transparency affects the window and depends on desktop compositing.
 
+## Microphones, music and visibility
+
+The Mic button shows input devices and apps actively recording. Device gain affects all users of an input. Recording-stream gain and mute affect that app’s stream only. Use the Input selector to change a recording stream’s microphone. Monitors used by Arcveil’s output processor are excluded.
+
+In Audio settings, enable Music player and select a player or Automatic. Controls use the desktop session’s MPRIS service. Supported Spotify clients and browsers can provide track information and playback control. Browser tabs may share a service. Arcveil controls the chosen service, never a global media key.
+
+Hide removes a source’s card while keeping its mix active. Audio settings can restore hidden apps or hide the entire output source list, including apps opened later.
+
 ## Updates
 
 Open **Settings → General** to choose a check interval or check now. The portable builds use system Python 3 and HTTPS to check the latest stable GitHub release. Install updates explicitly, then quit and reopen. AppImage updates replace the file in place. Archive updates swap the entire Arcveil folder and leave the old folder beside it as a backup. Keep personal files outside this folder. Both formats need write access. Update source builds from Git.
@@ -43,7 +51,7 @@ This is stereo virtualization. It cannot recover discrete rear or height channel
 
 ## Build from the repository root
 
-Install a C++17 compiler, make, pkg-config, Python 3, Qt 5 Widgets and Concurrent development files, libpulse development files and pactl with JSON support. Install the Qt Wayland plugin for native Wayland. On Debian 12 the build and runtime packages are `g++ make pkg-config python3 qtbase5-dev qtwayland5 libpulse-dev pulseaudio-utils`.
+Install a C++17 compiler, make, pkg-config, Python 3, Qt 5 Widgets, Concurrent and D-Bus development files, libpulse development files and pactl with JSON support. Install the Qt Wayland plugin for native Wayland. On Debian 12 the build and runtime packages are `g++ make pkg-config python3 qtbase5-dev qtwayland5 libpulse-dev pulseaudio-utils`.
 
 ```sh
 make -C linux
@@ -55,13 +63,15 @@ Python reads the shared KEMAR coefficients in `Sources/EarData.swift` at build t
 
 ## Verification
 
-Run the following as a non-root test user in a disposable Linux environment with D-Bus, PipeWire, WirePlumber, pipewire-pulse, PulseAudio, pacat, Xvfb, xauth, xdotool and DejaVu Sans. The GUI check expects a 1× X11 desktop. The scripts start isolated servers with a dummy output.
+Run the following as a non-root test user in a disposable Linux environment with D-Bus, PipeWire, WirePlumber, pipewire-pulse, PulseAudio, pacat, Xvfb, xauth, xdotool and DejaVu Sans. The utility tests additionally use Debian packages python3-dbus and python3-gi to provide two mock MPRIS players. The GUI check expects a 1× X11 desktop. The scripts start isolated servers with a dummy output.
 
 ```sh
 cd linux
 bash tests/session.sh python3 tests/routing.py
 SERVER=pulse bash tests/session.sh python3 tests/routing.py
 bash tests/session.sh python3 tests/routing.py xvfb-run -a bash tests/gui.sh
+QT_QPA_PLATFORM=offscreen bash tests/session.sh /usr/bin/python3 tests/utilities.py
+SERVER=pulse QT_QPA_PLATFORM=offscreen bash tests/session.sh /usr/bin/python3 tests/utilities.py
 ```
 
 Preview checks used Debian 12 on emulated x86-64, synthetic streams and a virtual X11 display. The extracted bundle also passed offscreen startup checks in Arch and Fedora 43 containers. Bazzite, native Wayland, end-to-end latency and physical audio devices remain unverified. Report issues with your distro, desktop, sound server and affected app.

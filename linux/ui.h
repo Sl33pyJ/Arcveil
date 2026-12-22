@@ -6,6 +6,17 @@
 inline QStringList parts() {
     return {"Background","Accent","Highlight","Cinema","Strand A","Strand B","Bloom","Resting","Glass","Text","Icons","Sliders","Meters","Direct","Arena","Studio"};
 }
+inline QJsonArray monkeyThemes(){
+    static const QJsonArray collection=[]{
+        QFile f(QCoreApplication::applicationDirPath()+"/monkeytype.json");
+        if(!f.open(QIODevice::ReadOnly)){
+            f.setFileName(QCoreApplication::applicationDirPath()+"/../Themes/monkeytype.json");
+            if(!f.open(QIODevice::ReadOnly))return QJsonArray{};
+        }
+        return QJsonDocument::fromJson(f.readAll()).array();
+    }();
+    return collection;
+}
 inline QMap<QString,QString> themes() {
     return {{"Ember","0d0c0b ff842f ff5020 ffcd86"},{"Neon Drift","0b1026 52dfff ff58ae ffda62"},{"Arcveil","121827 63e8e3 b8a3ff ffba70"},{"Gruvbox","282828 fabd2f b8bb26 fe8019"},
       {"Catppuccin Mocha","1e1e2e cba6f7 89dceb f5c2e7"},{"Nord","2e3440 88c0d0 a3be8c ebcb8b"},
@@ -99,7 +110,7 @@ struct Fader:QSlider {
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
         double x=7+(width()-14.)*(value()-minimum())/(maximum()-minimum());
         auto c=look->c[11];
-        p.setPen(QPen(QColor(255,255,255,38),2));p.drawLine(7,12,width()-7,12);
+        p.setPen(QPen(fade(look->c[9],.15),2));p.drawLine(7,12,width()-7,12);
         double beat=audio && look->meters && look->motion ? std::min(1.,sqrt(audio->level)*.85+.74*audio->flash*exp(-audio->age*8)):0.;
         p.save();
         p.setClipRect(QRectF(0,0,x,24));

@@ -66,7 +66,9 @@ struct LevelTrail {
                 timer = t
             }
         }
-        if trail.silent && (rate == 0 || !mixer.signal.active(ProcessInfo.processInfo.systemUptime)) { restore() }
+        // Render changes now instead of waiting for the next meter tick.
+        lastSymbol = ""
+        if rate > 0 { tick(mixer) } else { restore() }
     }
 
     private func restore() {

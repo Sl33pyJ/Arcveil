@@ -1,0 +1,9 @@
+Monkeytype color themes
+Copyright Monkeytype contributors.
+Source https://github.com/monkeytypegame/monkeytype/blob/b03a2876651ae88743037329418e94128a29a317/frontend/src/ts/constants/themes.ts
+Licensed under GNU GPL version 3. See the accompanying LICENSE.
+Imported and adapted to native Arcveil color roles on 2026-12-22.
+Original values and names are preserved in upstream-themes.ts.
+monkeytype.json expands short RGB colors and composites alpha colors over each theme background.
+Monkeytype-specific CSS decorations are not used in Arcveil.
+Arcveil is an independent project and is not affiliated with Monkeytype.

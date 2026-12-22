@@ -32,7 +32,7 @@ struct Fader: View {
             let start = volumeTrack && palette.overrides[.slider] == nil ? blue : fixedTint ? tint.opacity(0.65):palette.overrides[.slider] == nil ? palette.second:light.opacity(0.6)
             let alpha = bloom ? strength*(hovering || dragging ? 1:0.40+energy*0.60) : 0
             ZStack(alignment:.leading) {
-                Capsule().fill(.white.opacity(0.16)).frame(height:thickness)
+                Capsule().fill(palette[.text].opacity(0.16)).frame(height:thickness)
                 Capsule().fill(LinearGradient(colors:[start,light],startPoint:.leading,endPoint:.trailing))
                     .frame(width:x == 0 ? 0:x+knob/2,height:thickness+energy*1.5)
                     .shadow(color:light.opacity(min(1,alpha)),radius:2*spread)
@@ -64,7 +64,6 @@ struct Fader: View {
                     value = range.lowerBound + span*f
                 })
         }.frame(height:22).focusable().focused($focused).focusEffectDisabled()
-        .overlay(Capsule().strokeBorder(tint.opacity(focused ? 0.65:0),lineWidth:1).allowsHitTesting(false))
         .onKeyPress(.leftArrow) { value = max(range.lowerBound,value-step); return .handled }
         .onKeyPress(.rightArrow) { value = min(range.upperBound,value+step); return .handled }
         .accessibilityElement()

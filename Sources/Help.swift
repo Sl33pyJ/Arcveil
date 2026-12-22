@@ -67,6 +67,7 @@ struct MenuOptions: View {
                             Helix(color:.white,secondary:.white,signal:StrandSignal(),glow:false,moves:false)
                                 .frame(width:30,height:18).padding(.vertical,5)
                                 .background(palette.accent.opacity(symbol == "dna" ? 0.2:0),in:Capsule())
+                                .contentShape(Rectangle())
                         }.buttonStyle(Bloom(color:palette.accent)).accessibilityLabel("Helix").help("Helix")
                     } else {
                         IconAction(glyph:icons[i],label:names[i],active:symbol == icons[i]) { symbol = icons[i] }
@@ -93,8 +94,9 @@ struct MenuOptions: View {
                                 }
                                 Text(style)
                             }.font(.callout.weight(.medium)).frame(maxWidth:.infinity).padding(.vertical,5)
-                                .foregroundStyle(selected ? palette.accent : .white)
+                                .foregroundStyle(selected ? palette.accent : palette[.text])
                                 .background(palette.accent.opacity(selected ? 0.18:0),in:Capsule())
+                                .contentShape(Rectangle())
                         }.buttonStyle(Bloom(color:palette.accent)).accessibilityAddTraits(selected ? .isSelected:[])
                     }
                 }.padding(3).background(.black.opacity(0.18),in:Capsule())

@@ -58,7 +58,7 @@ struct Swatches: View {
                                 Circle().fill(color).frame(width:10,height:10)
                             }
                         }
-                        Text(p.rawValue).font(.system(size:11,weight:.medium)).lineLimit(1).minimumScaleFactor(0.9)
+                        Text(p.rawValue).foregroundStyle(.white).font(.system(size:11,weight:.medium)).lineLimit(1).minimumScaleFactor(0.9)
                         Spacer(minLength:0)
                         if !custom && choice==p { Image(systemName:"checkmark").font(.caption.bold()).foregroundStyle(p.accent) }
                     }.padding(9).background(p.base.opacity(0.85),in:RoundedRectangle(cornerRadius:10))

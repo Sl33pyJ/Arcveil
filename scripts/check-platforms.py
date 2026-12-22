@@ -25,3 +25,10 @@ for label in ['Manually', 'Daily', 'Weekly', 'Every two weeks', 'Monthly']:
 for label in ['Reactive volume glow', 'Glow effects', 'Animations']:
     require(label in linux and label in (read('Sources/Help.swift') + read('Sources/Panel.swift')), f'Missing {label}')
 print(f'Arcveil {version} · {len(themes)} themes and matching update controls')
+
+import json
+palettes=json.loads(read('Themes/monkeytype.json'))
+require(len(palettes)==187 and len({p['name'] for p in palettes})==187,'Monkeytype collection mismatch')
+require(all(re.fullmatch(r'#[0-9a-f]{6}',value) for p in palettes for key,value in p.items() if key!='name'),'Invalid native theme color')
+require('Themes/monkeytype.json' in read('build.sh') and 'Themes/monkeytype.json' in read('linux/package.sh'),'Missing bundled theme pack')
+print('187 shared Monkeytype palettes validated')

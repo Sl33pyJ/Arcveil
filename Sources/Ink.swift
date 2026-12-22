@@ -41,6 +41,10 @@ struct Ink {
         }
     }
     subscript(_ part:Part) -> Color { theme.color(rgb(part)) }
+    var isLight:Bool {
+        let n=rgb(.base)
+        return Double(n>>16)*0.2126+Double((n>>8)&255)*0.7152+Double(n&255)*0.0722>140
+    }
     var accent:Color { self[.accent] }
     var second:Color { self[.second] }
     var base:Color { self[.base] }

@@ -1,10 +1,10 @@
-![Arcveil · Ember 0.8.0 · Per-app audio for macOS and Linux](Art/Ember.svg)
+![Arcveil · Ember 0.9.0 · Per-app audio for macOS and Linux](Art/Ember.svg)
 
 <p align="center">
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.8.0/Arcveil-0.8.0-arm64.zip"><b>Download for Mac</b></a>　·　
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.8.0/Arcveil-x86_64.AppImage"><b>Linux AppImage</b></a>　·　
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.8.0/Arcveil-x86_64.tar.gz">Portable Linux</a>　·　
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.8.0/SHA256SUMS">Checksums</a>
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.9.0/Arcveil-0.9.0-arm64.zip"><b>Download for Mac</b></a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.9.0/Arcveil-x86_64.AppImage"><b>Linux AppImage</b></a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.9.0/Arcveil-x86_64.tar.gz">Portable Linux</a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.9.0/SHA256SUMS">Checksums</a>
 </p>
 
 **Turn down a browser, bring a vocal forward, or listen to one app on its own.** Arcveil keeps a separate mix for each linked app in your menu bar or desktop tray. Audio stays on your computer. No subscription or account required.
@@ -37,6 +37,34 @@ Use compact mode, lower the icon refresh rate or switch animation off.
 </table>
 
 *The animation uses the macOS interface with simulated audio levels. Linux uses native Qt controls and desktop compositing.*
+
+## New in 0.9.0
+
+**Keep playback, input gain and your mix in one place.** The compact player uses a soft theme glow on its panel, title and controls. The output helix stays in the output card.
+
+<p align="center">
+<img src="Art/Player.png" width="43%" alt="macOS Ember mixer with compact music playback controls">
+<img src="Art/AudioSettings.png" width="43%" alt="Music source selection and source visibility settings">
+</p>
+
+- **Microphones** — switch to Inputs in the mixer. macOS exposes shared device input gain and the apps using microphones. Linux also exposes independent recording-stream volume, mute and input selection.
+- **Source visibility** — right-click a Mac source or use Hide on Linux. Audio settings can restore individual apps or hide the whole output list, including future sources. Hidden apps keep their current mix.
+- **Music controls** — enable Music player in Audio settings. Choose a player or Automatic. Play, pause and available track controls target that player.
+
+On macOS, Apple Music and Spotify use Automation. YouTube and YouTube Music work through Safari or Chrome tabs when JavaScript from Apple Events is enabled. Other apps need a supported control interface. On Linux, player support follows MPRIS, including supported browsers. A browser may expose several tabs as one player.
+
+**Microphone levels differ by platform.** macOS device gain affects every app sharing that microphone. Independent per-app microphone gain requires a virtual input driver, which this release does not provide. Unsupported device gain controls are shown as unavailable. Arcveil does not record microphone audio.
+
+[Controls and compatibility guide →](docs/controls.md)
+
+## Theme library
+
+Browse 187 additional named palettes in Style settings. Search by name and preview the colors before selecting. The collection includes both dark and light palettes, with matching text, slider, glow and control colors.
+
+<p align="center">
+<img src="Art/ThemeLibrary.png" width="38%" alt="Searchable theme library in a dark palette">
+<img src="Art/LightTheme.png" width="38%" alt="Light theme with coordinated text and controls">
+</p>
 
 ## First listen
 

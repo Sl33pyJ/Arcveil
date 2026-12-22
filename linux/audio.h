@@ -53,7 +53,7 @@ inline QByteArray ctl(QStringList args,bool *success=nullptr) {
 }
 
 struct AppAudio {
-    QString key,name,icon;
+    QString key,name,icon,identity;
     QMap<QString,QString> inputs; // stream index to current sink
 };
 struct Snapshot {
@@ -84,7 +84,7 @@ inline Snapshot scan() {
         if(id.isEmpty()) id=bin+"|"+name;
         QString key=QCryptographicHash::hash(id.toUtf8(),QCryptographicHash::Sha256).toHex().left(24);
         auto &app=s.apps[key];
-        app.key=key; app.name=name;
+        app.key=key; app.name=name;app.identity=id;
         app.icon=props["application.icon_name"].toString(bin);
         app.inputs[QString::number(obj["index"].toInt())]=sinks.value(obj["sink"].toInt());
     }

@@ -18,7 +18,7 @@ struct IconAction: View {
                 .background(palette.accent.opacity(hover ? 0.19 : active ? 0.11:0),in:Circle())
                 .shadow(color:palette.accent.opacity(bloom ? (hover ? 0.28 : active ? 0.34:0) : 0),radius:6)
                 .animation(reduced || !animate ? nil:.easeOut(duration:0.14),value:hover)
-                .contentShape(Circle())
+                .contentShape(Rectangle())
         }.buttonStyle(Bloom(color:palette.accent)).help(label).accessibilityLabel(label)
         .onHover { hover = $0 }
     }
@@ -49,6 +49,11 @@ struct Panel: View {
     @Environment(\.accessibilityReduceMotion) var reduced
     @AppStorage("bloom") var bloom = true
     @AppStorage("animate") var animate = true
+    @ObservedObject var visibility = SourceVisibility.shared
+    @AppStorage("mediaWidget") var mediaWidget = false
+    @AppStorage("mediaSource") var mediaSource = ""
+    @AppStorage("showOutputSources") var showOutputSources = true
+    @State var inputs = false
     @State var page = 0
     @State var tip: Tip? = nil
     @AppStorage("meters") var meters = true
@@ -85,7 +90,7 @@ struct Panel: View {
                     Button("Update") { page = 3; withAnimation(motion) { settings = true } }.controlSize(.small)
                 }
                 IconAction(glyph:settings ? "chevron.backward":"gearshape.fill",label:settings ? "Close settings":"Settings",active:settings) {
-                    withAnimation(motion == nil ? nil : .timingCurve(0.32,0.03,0.19,1,duration:0.425)) { settings.toggle() }
+                    withAnimation(motion == nil ? nil : .timingCurve(0.2,0.55,0.26,1,duration:0.245)) { settings.toggle() }
                 }
             }
             ZStack(alignment:.top) {
@@ -94,7 +99,7 @@ struct Panel: View {
                 } else {
                     FittedPage(limit:max(90,budget.height-76)) {
                     VStack(spacing:12) {
-                        if !compact {
+                        if !compact && !inputs {
                             HStack {
                                 VStack(alignment:.leading,spacing:6) {
                                     Text(mixer.paused ? "PAUSED":"OUTPUT").font(.caption2.weight(.bold)).tracking(1.4).foregroundStyle(ice)
@@ -116,16 +121,24 @@ struct Panel: View {
                         if !mixer.warning.isEmpty {
                             Text(mixer.warning).font(.callout).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
                         }
+                        if mediaWidget && !inputs { MediaWidget(preview:mixer.preview) }
                         HStack {
-                            Text("SOURCES").font(.system(size:10,weight:.bold,design:.monospaced)).tracking(1.3).foregroundStyle(ice)
-                            Info("Mixer","Click + to link an app. The speaker mutes it, headphones solo it and the chain disconnects it. Open the sliders for sound modes. Pause releases audio to macOS, so muted apps can become audible.")
+                            Text(inputs ? "INPUTS":"SOURCES").font(.system(size:10,weight:.bold,design:.monospaced)).tracking(1.3).foregroundStyle(ice)
+                            IconAction(glyph:"speaker.wave.2",label:"Output sources",active:!inputs) { inputs=false }
+                            IconAction(glyph:"mic",label:"Microphones",active:inputs) { inputs=true }
+                            if !inputs { Info("Mixer","Click + to link an app. The speaker mutes it, headphones solo it and the chain disconnects it. Open the sliders for sound modes. Pause releases audio to macOS, so muted apps can become audible.") }
                             if compact { Text(mixer.output).font(.caption).lineLimit(1).foregroundStyle(.secondary) }
                             Spacer()
-                            if mixer.solo != nil {
+                            if inputs { Text("Shared gain").font(.caption).foregroundStyle(.secondary) }
+                            else if mixer.solo != nil {
                                 Button("Clear solo") { mixer.toggleSolo(nil) }.buttonStyle(Bloom(color:ice)).foregroundStyle(ice)
                             } else { Text(mixer.paused ? "Paused" : !mixer.opening.isEmpty ? "Connecting…" : mixer.apps.isEmpty ? "Idle" : mixer.selected.isEmpty ? "Click + to connect" : "\(mixer.selected.count) connected").foregroundStyle(.secondary).font(.caption) }
                         }.padding(.horizontal,4)
-                        if mixer.apps.isEmpty {
+                        if inputs { MicControls() }
+                        else if !showOutputSources {
+                            Button("Sources hidden · manage visibility") { page=1; withAnimation(motion) { settings=true } }.buttonStyle(Bloom(color:ice))
+                        }
+                        else if mixer.apps.isEmpty {
                             VStack(spacing:7) {
                                 Image(systemName:"music.note").font(.title2).foregroundStyle(ice)
                                 Text("Play a song or video").font(.headline)
@@ -183,12 +196,13 @@ struct Panel: View {
         .animation(motion,value:cards)
         .animation(motion,value:compact)
         .animation(motion,value:mixer.apps.map(\.id))
-        .environment(\.arcMotion,animate).preferredColorScheme(.dark).tint(ice)
+        .environment(\.arcMotion,animate).environment(\.colorScheme,palette.isLight ? .light:.dark).preferredColorScheme(palette.isLight ? .light:.dark).tint(ice)
     }
     var rows: some View {
         VStack(spacing:7) {
-            ForEach(mixer.apps) { app in
+            ForEach(mixer.apps.filter { !visibility.hidden.contains($0.id) }) { app in
                 row(app).disabled(mixer.paused).transition(reveal)
+                    .contextMenu { Button("Hide source",systemImage:"eye.slash") { visibility.set(app,hidden:true) } }
             }
         }
     }
@@ -300,6 +314,7 @@ struct Panel: View {
                 }.controlSize(.small).help("Customize colors for "+preset.rawValue)
             }
             Swatches(choice:$preset,custom:$custom)
+            ThemeLibrary(preset:$preset,code:$customInk,custom:$custom)
             HStack(spacing:4) {
                 ForEach([true,false],id:\.self) { separate in
                     Button { cards = separate } label: {

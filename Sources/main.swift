@@ -72,7 +72,8 @@ if CommandLine.arguments.contains("--live-check") {
     mixer.selected = ["music","browser"]
     mixer.mixes = ["browser":Mix(mode:1,volume:0.87),"music":Mix(mode:2,volume:0.36)]
     mixer.levels = ["browser":0.76,"music":0.31]
-    let panel = Panel(mixer:mixer,expanded:"music",settings:CommandLine.arguments.contains("--settings"),page:CommandLine.arguments.contains("--audio") ? 1:CommandLine.arguments.contains("--general") ? 3:CommandLine.arguments.contains("--menu") ? 2:0).environment(\.colorScheme,.dark).background(LinearGradient(colors:[Color(white:0.36),Color(white:0.12)],startPoint:.topLeading,endPoint:.bottomTrailing)).clipShape(RoundedRectangle(cornerRadius:22))
+    MediaModel.shared.current = Playing(id:"music",name:"Music",title:"Evening Signals",artist:"Arcveil demo",playing:true)
+    let panel = Panel(mixer:mixer,expanded:"music",settings:CommandLine.arguments.contains("--settings"),inputs:CommandLine.arguments.contains("--microphones"),page:CommandLine.arguments.contains("--audio") ? 1:CommandLine.arguments.contains("--general") ? 3:CommandLine.arguments.contains("--menu") ? 2:0).environment(\.colorScheme,.dark).background(LinearGradient(colors:[Color(white:0.36),Color(white:0.12)],startPoint:.topLeading,endPoint:.bottomTrailing)).clipShape(RoundedRectangle(cornerRadius:22))
     let renderer = ImageRenderer(content:panel)
     renderer.scale = 2
     if let image = renderer.cgImage {

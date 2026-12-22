@@ -11,6 +11,8 @@ mkdir -p "$app"/{lib,bin,licenses,plugins/platforms}
 cp AppRun Arcveil.desktop ../LICENSE ../NOTICE "$app"
 cp ../Art/Mark.png "$app/arcveil.png"
 cp ../Art/Mark.png "$app/bin"
+cp ../Themes/monkeytype.json "$app/bin/"
+cp ../Themes/NOTICE.txt "$app/licenses/Monkeytype-NOTICE.txt"
 cp update.py arcveil "$(command -v pactl)" "$app/bin/"
 strip "$app/bin/arcveil"
 printf '[Paths]\nPlugins=../plugins\n' >"$app/bin/qt.conf"

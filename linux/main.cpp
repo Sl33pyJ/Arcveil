@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "controls.h"
 #include <csignal>
 #include <sys/prctl.h>
 
@@ -18,6 +19,61 @@ class Mixer:public QWidget {
     Look look;
     Motion total;
     Snapshot current;
+    Utilities utility;
+    QFutureWatcher<Utilities> utilityWatcher;
+    QTimer utilityTimer;
+    bool inputs=false,commandBusy=false,otherInputs=false;
+    QString utilityError;
+    QMap<QString,QStringList> queuedInputs;
+    bool utilityDirty=false;
+    void pollUtilities(){
+        if(closing || utilityWatcher.isRunning())return;
+        bool media=prefs.value("mediaWidget",false).toBool();
+        utilityWatcher.setFuture(QtConcurrent::run([media]{return utilityScan(media);}));
+    }
+    void inputCommand(QStringList args){
+        if(commandBusy){queuedInputs[args.value(0)+args.value(1)]=args;return;}
+        commandBusy=true;
+        auto job=new QFutureWatcher<bool>(this);
+        connect(job,&QFutureWatcher<bool>::finished,this,[this,job]{
+            commandBusy=false;utilityError=job->result()?QString():"Input control failed. The stream may have ended.";
+            job->deleteLater();
+            if(!queuedInputs.isEmpty()){auto args=queuedInputs.first();queuedInputs.erase(queuedInputs.begin());inputCommand(args);}
+            else {pollUtilities();rebuild();}
+        });
+        job->setFuture(QtConcurrent::run([args]{bool ok=false;ctl(args,&ok);return ok;}));
+    }
+    void playerCommand(QString id,QString method){
+        if(commandBusy || !id.startsWith("org.mpris.MediaPlayer2."))return;
+        commandBusy=true;
+        auto job=new QFutureWatcher<bool>(this);
+        connect(job,&QFutureWatcher<bool>::finished,this,[this,job]{
+            commandBusy=false;utilityError=job->result()?QString():"Player did not accept the command.";
+            job->deleteLater();pollUtilities();rebuild();
+        });
+        job->setFuture(QtConcurrent::run([id,method]{
+            return busCall(id,"/org/mpris/MediaPlayer2","org.mpris.MediaPlayer2.Player",method).type()!=QDBusMessage::ErrorMessage;
+        }));
+    }
+    QJsonObject player()const{
+        auto chosen=prefs.value("mediaSource").toString();QJsonObject fallback;
+        for(auto v:utility.players){
+            auto p=v.toObject();
+            if(!chosen.isEmpty()){if(p["id"].toString()==chosen)return p;continue;}
+            if(p["playing"].toBool())return p;
+            if(fallback.isEmpty())fallback=p;
+        }
+        return fallback;
+    }
+    void hideSource(QString id,bool hide){
+        auto ids=prefs.value("hiddenSources").toStringList();
+        if(hide){if(!ids.contains(id))ids.append(id);prefs.setValue("hiddenNames/"+id,current.apps[id].name);}
+        else{ids.removeAll(id);prefs.remove("hiddenNames/"+id);}
+        prefs.setValue("hiddenSources",ids);rebuild();
+    }
+    void utilitiesUI(QVBoxLayout *box);
+    void microphoneUI(QVBoxLayout *box);
+    void playerUI(QVBoxLayout *box);
     QMap<QString,State> states;
     QString solo,warning;
     bool pause=false,settings=false,closing=false,pending=false;
@@ -37,11 +93,12 @@ class Mixer:public QWidget {
         if(!look.motion || from==to){resize(width(),to);return;}
         auto a=new QPropertyAnimation(this,"size",this);resizeMotion=a;
         a->setStartValue(QSize(width(),from));a->setEndValue(QSize(width(),to));
-        a->setDuration(390);
+        a->setDuration(245);
         QEasingCurve ease(QEasingCurve::OutBack);ease.setOvershoot(.84);
         a->setEasingCurve(ease);a->start(QAbstractAnimation::DeleteWhenStopped);
     }
     void showEvent(QShowEvent *e) override {
+        pollUtilities();
         QWidget::showEvent(e);
         if(look.motion)springHeight(qRound(height()*.89),height());
     }
@@ -242,7 +299,7 @@ public:
         else QWidget::closeEvent(e);
     }
     void shutdown(){
-        closing=true;tick.stop();refresh.stop();watcher.waitForFinished();releaseAll();prefs.sync();
+        closing=true;tick.stop();refresh.stop();utilityTimer.stop();utilityWatcher.waitForFinished();watcher.waitForFinished();releaseAll();prefs.sync();
     }
 };
 void Mixer::source(QVBoxLayout *box,QString id){
@@ -254,6 +311,7 @@ void Mixer::source(QVBoxLayout *box,QString id){
     if(!icon.isNull())label(h,"")->setPixmap(icon.pixmap(20,20));else label(h,"♫",16);
     auto name=label(h,fontMetrics().elidedText(app.name,Qt::ElideRight,144),14,true);
     name->setToolTip(app.name);h->addStretch();
+    auto hide=button(h,"◉","Hide source",[this,id]{hideSource(id,true);});hide->setFixedWidth(27);
     if(a.link && !blocked.contains(id) && !pause){
         button(h,modes[a.mix.mode],tips[a.mix.mode],[this,id]{drawerChanged=true;states[id].expanded=!states[id].expanded;rebuild();},a.expanded);
         button(h,"S","Solo among linked apps",[this,id]{solo=solo==id?QString():id;mixAll();rebuild();},solo==id);
@@ -288,6 +346,107 @@ void Mixer::source(QVBoxLayout *box,QString id){
     box->addWidget(card);
 }
 
+
+void Mixer::utilitiesUI(QVBoxLayout *box){
+    option(box,"Music player","mediaWidget",false,"Show playback controls for the selected MPRIS player.");
+    if(prefs.value("mediaWidget",false).toBool()){
+        auto r=row(box);label(r,"Music source");auto cb=new QComboBox;
+        cb->addItem("Automatic · supported players","");
+        for(auto v:utility.players){auto p=v.toObject();cb->addItem(p["name"].toString(),p["id"].toString());}
+        auto selected=prefs.value("mediaSource").toString();
+        if(!selected.isEmpty() && cb->findData(selected)<0)cb->addItem(selected.mid(23)+" (offline)",selected);
+        cb->setCurrentIndex(qMax(0,cb->findData(selected)));r->addWidget(cb,1);
+        connect(cb,QOverload<int>::of(&QComboBox::activated),this,[this,cb](int i){prefs.setValue("mediaSource",cb->itemData(i));pollUtilities();rebuild();});
+        label(box,"Apple Music or YouTube Music in a browser requires that browser to expose MPRIS. Controls target one player service. Tabs may share it.",11)->setWordWrap(true);
+    }
+    option(box,"Show output sources","showOutputSources",true,"Hide all output cards, including sources that start later. Audio routing stays active.");
+    auto r=row(box);label(r,"Source visibility",14,true);
+    info(r,"Hidden cards keep their audio routing and settings. Restore them here.");
+    button(r,"Show all","Restore all hidden sources",[this]{prefs.remove("hiddenSources");prefs.remove("hiddenNames");prefs.setValue("showOutputSources",true);rebuild();});
+    button(r,"Hide all","Hide all output cards",[this]{for(auto id:current.apps.keys())hideSource(id,true);});
+    auto ids=current.apps.keys();
+    for(auto id:prefs.value("hiddenSources").toStringList())if(!ids.contains(id))ids.append(id);
+    for(auto id:ids){
+        auto rowBox=row(box);auto name=current.apps.contains(id)?current.apps[id].name:prefs.value("hiddenNames/"+id,id).toString();
+        label(rowBox,fontMetrics().elidedText(name,Qt::ElideRight,230));rowBox->addStretch();
+        bool hidden=prefs.value("hiddenSources").toStringList().contains(id);
+        button(rowBox,hidden?"Show":"Hide",hidden?"Show source":"Hide source",[this,id,hidden]{hideSource(id,!hidden);});
+    }
+}
+
+void Mixer::microphoneUI(QVBoxLayout *box){
+    auto controls=[this,box](QJsonObject o,bool stream){
+        QString id=QString::number(o["index"].toInt());
+        auto card=new QFrame;card->setObjectName("card");
+        auto v=new QVBoxLayout(card);v->setContentsMargins(11,8,11,8);v->setSpacing(2);
+        auto r=row(v);
+        auto name=stream?o["properties"].toObject()["application.name"].toString("Recording app"):o["description"].toString(o["name"].toString());
+        label(r,fontMetrics().elidedText(name,Qt::ElideRight,245),13,true)->setToolTip(name);
+        r->addStretch();
+        QString kind=stream?"source-output":"source";
+        if(stream){
+            button(r,"⌄","Choose microphone",[this,id,o]{
+                QMenu menu;
+                for(auto value:utility.microphones){
+                    auto device=value.toObject();
+                    auto action=menu.addAction(device["description"].toString());
+                    action->setCheckable(true);action->setChecked(device["index"]==o["source"]);
+                    connect(action,&QAction::triggered,this,[this,id,device]{inputCommand({"move-source-output",id,QString::number(device["index"].toInt())});});
+                }
+                menu.exec(QCursor::pos());
+            });
+        }
+        button(r,o["mute"].toBool()?"⊘":"Mic","Mute input",[this,id,kind,o]{inputCommand({"set-"+kind+"-mute",id,o["mute"].toBool()?"0":"1"});},o["mute"].toBool())->setFixedWidth(37);
+        auto gain=row(v);
+        slider(gain,qBound(0,inputLevel(o),100),0,100,"Microphone level",[this,id,kind](int n){
+            inputCommand({"set-"+kind+"-volume",id,QString::number(n)+"%"});
+        });
+        box->addWidget(card);
+    };
+    QJsonObject primary;
+    for(auto value:utility.microphones){
+        auto o=value.toObject();
+        if(o["name"].toString()==utility.defaultInput){primary=o;break;}
+    }
+    if(primary.isEmpty()&&!utility.microphones.isEmpty())primary=utility.microphones.first().toObject();
+    if(!primary.isEmpty())controls(primary,false);
+    else label(box,"No microphone connected",12);
+    auto detail=row(box);
+    info(detail,"Device gain affects every app sharing that microphone. App recording sliders affect only that stream. Use the arrow beside an app to choose its microphone.");
+    detail->addStretch();
+    if(utility.microphones.size()>1)
+        button(detail,otherInputs?"Fewer inputs":"Other inputs · "+QString::number(utility.microphones.size()-1),"Show other microphones",[this]{otherInputs=!otherInputs;rebuild();});
+    if(otherInputs)for(auto value:utility.microphones){
+        if(value.toObject()["index"]!=primary["index"])controls(value.toObject(),false);
+    }
+    if(!utility.recordings.isEmpty()){
+        label(box,"Recording apps",11);
+        for(auto value:utility.recordings)controls(value.toObject(),true);
+    }
+    if(!utilityError.isEmpty())label(box,utilityError,11)->setWordWrap(true);
+}
+void Mixer::playerUI(QVBoxLayout *box){
+    auto p=player();
+    auto card=new MusicCard(&look,p["playing"].toBool());
+    auto v=new QVBoxLayout(card);auto r=row(v);
+    auto title=p.isEmpty()?"No supported player active":p["title"].toString();
+    label(r,"♫",16,true)->setStyleSheet("color:"+look.c[1].name());
+    auto song=label(r,fontMetrics().elidedText(title,Qt::ElideRight,175),13,true);song->setToolTip(title);
+    if(look.glow && p["playing"].toBool()){
+        auto glow=new QGraphicsDropShadowEffect(song);glow->setOffset(0,0);glow->setBlurRadius(7);glow->setColor(fade(look.c[1],.35));song->setGraphicsEffect(glow);
+    }
+    r->addStretch();
+    if(!p.isEmpty()){
+        auto id=p["id"].toString();bool playing=p["playing"].toBool();
+        button(r,"|‹","Previous track",[this,id]{playerCommand(id,"Previous");})->setEnabled(p["previous"].toBool()&&!commandBusy);
+        button(r,playing?"Ⅱ":"▶",playing?"Pause music":"Play music",[this,id,playing]{playerCommand(id,playing?"Pause":"Play");},playing)->setEnabled(p[playing?"pause":"play"].toBool()&&!commandBusy);
+        button(r,"›|","Next track",[this,id]{playerCommand(id,"Next");})->setEnabled(p["next"].toBool()&&!commandBusy);
+        label(v,p["artist"].toString()+" · "+p["name"].toString(),11);
+    }else label(v,"Choose a player in Audio settings",11);
+    if(!utilityError.isEmpty())label(v,utilityError,11)->setWordWrap(true);
+    box->addWidget(card);
+}
+
 void Mixer::options(QVBoxLayout *box){
     auto h=row(box);
     QStringList tabs={"Style","Audio","Menu","General"};
@@ -305,7 +464,7 @@ void Mixer::options(QVBoxLayout *box){
         const QStringList order={"Neon Drift","Arcveil","Gruvbox","Catppuccin Mocha","Nord","Dracula","Tokyo Night","Solarized Dark","Rosé Pine","Ember"};
         for(auto name:order){
             if(n++%2==0)r=row(box);
-            auto b=button(r,name,name,[this,name]{prefs.setValue("theme",name);prefs.setValue("custom",false);rebuild();},
+            auto b=button(r,name,name,[this,name]{prefs.setValue("theme",name);prefs.remove("monkeyTheme");prefs.setValue("custom",false);rebuild();},
                 prefs.value("theme","Ember")==name && !prefs.value("custom").toBool());
             auto colors=themes()[name].split(' ');
             QPixmap dots(54,22);dots.fill(Qt::transparent);
@@ -315,6 +474,31 @@ void Mixer::options(QVBoxLayout *box){
             QString edge=b->property("active").toBool()?"#"+colors[1]:"transparent";
             b->setStyleSheet("text-align:left;color:#f3f5ff;background:#"+colors[0]+";border:1px solid "+edge+";");
         }
+        auto library=row(box);
+        label(library,"Theme library",12,true);
+        auto themesBox=new QComboBox;themesBox->setEditable(true);themesBox->setInsertPolicy(QComboBox::NoInsert);themesBox->setMaxVisibleItems(12);
+        themesBox->addItem("Choose a theme…","");
+        for(auto value:monkeyThemes()){
+            auto theme=value.toObject();
+            QPixmap swatch(24,16);swatch.fill(QColor(theme["bg"].toString()));
+            QPainter p(&swatch);p.setBrush(QColor(theme["main"].toString()));p.setPen(Qt::NoPen);p.drawEllipse(8,3,10,10);p.end();
+            auto name=theme["name"].toString();auto display=name;display.replace('_',' ');
+            themesBox->addItem(QIcon(swatch),display,name);
+        }
+        themesBox->setCurrentIndex(qMax(0,themesBox->findData(prefs.value("monkeyTheme"))));
+        themesBox->completer()->setFilterMode(Qt::MatchContains);themesBox->completer()->setCaseSensitivity(Qt::CaseInsensitive);
+        themesBox->setToolTip("Search 187 color palettes");library->addWidget(themesBox,1);
+        connect(themesBox,QOverload<int>::of(&QComboBox::activated),this,[this,themesBox](int index){
+            auto chosen=themesBox->itemData(index).toString();if(chosen.isEmpty())return;
+            for(auto value:monkeyThemes()){
+                auto t=value.toObject();if(t["name"].toString()!=chosen)continue;
+                QMap<QString,QString> colors={{"Background","bg"},{"Glass","bg"},{"Text","text"},{"Icons","text"},
+                  {"Accent","main"},{"Highlight","caret"},{"Strand A","caret"},{"Strand B","main"},{"Bloom","main"},
+                  {"Resting","sub"},{"Sliders","main"},{"Meters","main"},{"Direct","main"},{"Arena","main"},{"Studio","caret"},{"Cinema","error"}};
+                for(auto it=colors.begin();it!=colors.end();++it)prefs.setValue("ink/"+it.key(),t[it.value()].toString());
+                prefs.setValue("theme","Ember");prefs.setValue("custom",true);prefs.setValue("monkeyTheme",chosen);rebuild();break;
+            }
+        });
         auto surfaces=row(box);
         for(bool cards:{true,false})button(surfaces,cards?"Glass cards":"Single surface","Choose layout",[this,cards]{prefs.setValue("cards",cards);rebuild();},look.cards==cards);
         info(surfaces,"Glass cards separate each source. Single surface removes the extra background.");
@@ -337,6 +521,7 @@ void Mixer::options(QVBoxLayout *box){
         option(box,"Glow effects","glow",true,"Add bloom around active strands and sliders.");
         option(box,"Animations","motion",true,"Turn off rotation and live tray motion.");
     } else if(tab==1){
+        utilitiesUI(box);
         label(box,"New source defaults",15,true);
         label(box,"Existing apps keep their own settings.");
         choice("Listening mode","defaults/mode",modes,0);
@@ -373,7 +558,7 @@ void Mixer::options(QVBoxLayout *box){
             }
             if(!ok){login->setChecked(!on);QMessageBox::warning(this,"Arcveil","Could not change startup. Check the install path and permissions.");}
         });
-        label(box,"Arcveil   ·   0.8.0",16,true);
+        label(box,"Arcveil   ·   0.9.0",16,true);
         choice("Check for updates","frequency",{"Manually","Daily","Weekly","Every two weeks","Monthly"},2);
         label(box,updateText)->setWordWrap(true);
         if(!installed && updater.state()==QProcess::NotRunning){
@@ -427,7 +612,7 @@ void Mixer::render(){
     if(!warning.isEmpty())label(box,warning)->setWordWrap(true);
     if(settings)options(box);
     else {
-        if(!look.compact){
+        if(!look.compact && !inputs){
             auto card=new QFrame;card->setObjectName("output");
             auto line=new QHBoxLayout(card);auto text=new QVBoxLayout;line->addLayout(text,1);
             label(text,pause?"P A U S E D":"O U T P U T",10,true)->setStyleSheet("color:"+look.c[1].name()+";font-weight:bold;font-size:10px;");
@@ -435,20 +620,28 @@ void Mixer::render(){
             out->setToolTip(current.label);
             dna(line,total)->setFixedWidth(123);box->addWidget(card);
         }
+        if(!inputs && prefs.value("mediaWidget",false).toBool())playerUI(box);
         auto title=row(box);
-        label(title,"S O U R C E S",10,true)->setStyleSheet("font-weight:bold;color:"+look.c[1].name()+";font-size:10px;");
+        label(title,inputs?"I N P U T S":"S O U R C E S",10,true)->setStyleSheet("font-weight:bold;color:"+look.c[1].name()+";font-size:10px;");
         info(title,"Link a playing app with +. Select its mode button to open its controls.");
         title->addStretch();
-        if(!solo.isEmpty())button(title,"Clear solo","Restore linked sources",[this]{solo.clear();mixAll();rebuild();});
+        button(title,"♫","Output sources",[this]{inputs=false;rebuild();},!inputs);
+        button(title,"Mic","Microphones",[this]{inputs=true;pollUtilities();rebuild();},inputs);
+        if(inputs)label(title,QString::number(utility.recordings.size())+" recording",11);
+        else if(!solo.isEmpty())button(title,"Clear solo","Restore linked sources",[this]{solo.clear();mixAll();rebuild();});
         else {
             int n=0; for(auto &a:states)n+=bool(a.route);
             label(title,pause?"Paused":QString::number(n)+" connected",11);
         }
-        if(current.apps.isEmpty()){
+        if(inputs)microphoneUI(box);
+        else if(!prefs.value("showOutputSources",true).toBool()){
+            button(box,"Sources hidden · manage visibility","Manage visibility",[this]{settings=true;tab=1;rebuild();});
+        }else if(current.apps.isEmpty()){
             label(box,"Play a song or video",15,true);
             label(box,"Active playback streams will appear here.");
         }
-        for(auto id:current.apps.keys())source(box,id);
+        if(!inputs && prefs.value("showOutputSources",true).toBool())for(auto id:current.apps.keys())
+            if(!prefs.value("hiddenSources").toStringList().contains(id))source(box,id);
     }
     box->addStretch();
     setStyleSheet(QString(R"(
@@ -471,7 +664,7 @@ void Mixer::render(){
     if(isVisible() && switching && iris && look.motion){
         if(resizeMotion)delete resizeMotion.data();
         auto a=new QPropertyAnimation(this,"size",this);resizeMotion=a;
-        a->setDuration(qMax(80,qRound(425*std::abs(start-(settings?1.:0.)))));
+        a->setDuration(qMax(80,qRound(245*std::abs(start-(settings?1.:0.)))));
         a->setStartValue(size());a->setEndValue(QSize(width(),goal));
         a->setEasingCurve(QEasingCurve::InOutCubic);
         a->start(QAbstractAnimation::DeleteWhenStopped);
@@ -532,6 +725,14 @@ Mixer::Mixer() {
     auto schedule=new QTimer(this);
     connect(schedule,&QTimer::timeout,this,[this]{check();});schedule->start(3600000);
     QTimer::singleShot(3000,this,[this]{check();});
+    connect(&utilityWatcher,&QFutureWatcher<Utilities>::finished,this,[this]{
+        if(closing)return;
+        auto next=utilityWatcher.result();bool changed=next.signature()!=utility.signature();utility=next;
+        utilityDirty=utilityDirty || changed;
+        if(utilityDirty && isVisible() && QApplication::mouseButtons()==Qt::NoButton){utilityDirty=false;rebuild();}
+    });
+    connect(&utilityTimer,&QTimer::timeout,this,[this]{if(isVisible())pollUtilities();});
+    utilityTimer.start(2000);pollUtilities();
     render();clock.start();tick.start(60);refresh.start(1500);poll();
 }
 
