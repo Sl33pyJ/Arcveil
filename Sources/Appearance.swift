@@ -3,7 +3,7 @@ import SwiftUI
 enum Palette: String, CaseIterable {
     case arc = "Arcveil", gruv = "Gruvbox", mocha = "Catppuccin Mocha", nord = "Nord"
     case dracula = "Dracula", tokyo = "Tokyo Night", solar = "Solarized Dark", rose = "Rosé Pine"
-    private var values: (Int,Int,Int,Int) {
+    var values: (Int,Int,Int,Int) {
         switch self {
         case .arc: (0x121827,0x63e8e3,0xb8a3ff,0xffba70)
         case .gruv: (0x282828,0xfabd2f,0xb8bb26,0xfe8019)
@@ -15,7 +15,7 @@ enum Palette: String, CaseIterable {
         case .rose: (0x191724,0xebbcba,0xc4a7e7,0xf6c177)
         }
     }
-    private func color(_ rgb:Int) -> Color {
+    func color(_ rgb:Int) -> Color {
         Color(red:Double(rgb>>16)/255,green:Double((rgb>>8)&255)/255,blue:Double(rgb&255)/255)
     }
     var base: Color { color(values.0) }
@@ -44,10 +44,11 @@ struct Glass: ViewModifier {
 
 struct Swatches: View {
     @Binding var choice: Palette
+    @Binding var custom: Bool
     var body: some View {
         LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:6) {
             ForEach(Palette.allCases,id:\.self) { p in
-                Button { choice = p } label:{
+                Button { choice = p; custom = false } label:{
                     HStack(spacing:6) {
                         HStack(spacing:-3) {
                             ForEach([p.accent,p.second,p.warm],id:\.self) { color in
@@ -56,10 +57,10 @@ struct Swatches: View {
                         }
                         Text(p.rawValue).font(.system(size:11,weight:.medium)).lineLimit(1).minimumScaleFactor(0.9)
                         Spacer(minLength:0)
-                        if choice==p { Image(systemName:"checkmark").font(.caption.bold()).foregroundStyle(p.accent) }
+                        if !custom && choice==p { Image(systemName:"checkmark").font(.caption.bold()).foregroundStyle(p.accent) }
                     }.padding(9).background(p.base.opacity(0.85),in:RoundedRectangle(cornerRadius:10))
-                    .overlay(RoundedRectangle(cornerRadius:10).stroke(choice==p ? p.accent:.white.opacity(0.09)))
-                }.buttonStyle(Bloom(color:p.accent)).accessibilityAddTraits(choice==p ? .isSelected:[])
+                    .overlay(RoundedRectangle(cornerRadius:10).stroke(!custom && choice==p ? p.accent:.white.opacity(0.09)))
+                }.buttonStyle(Bloom(color:p.accent)).accessibilityAddTraits(!custom && choice==p ? .isSelected:[])
             }
         }
     }

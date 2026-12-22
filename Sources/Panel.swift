@@ -4,7 +4,7 @@ struct IconAction: View {
     @Environment(\.arcMotion) var animate
     @AppStorage("bloom") var bloom = true
     @Environment(\.accessibilityReduceMotion) var reduced
-    @AppStorage("palette") var palette = Palette.arc
+    @Environment(\.ink) var palette
     let glyph: String
     let label: String
     var active = false
@@ -13,7 +13,7 @@ struct IconAction: View {
     var body: some View {
         Button(action:action) {
             Image(systemName:glyph).font(.system(size:13,weight:.semibold)).symbolRenderingMode(.hierarchical)
-                .foregroundStyle(active ? palette.accent : .white.opacity(hover ? 1:0.77))
+                .foregroundStyle(active ? palette.accent : palette[.icons].opacity(hover ? 1:0.77))
                 .frame(width:28,height:28)
                 .background(palette.accent.opacity(hover ? 0.19 : active ? 0.11:0),in:Circle())
                 .shadow(color:palette.accent.opacity(bloom ? (hover ? 0.28 : active ? 0.34:0) : 0),radius:6)
@@ -28,13 +28,17 @@ struct Panel: View {
     @ObservedObject var mixer: Mixer
     @State var expanded: String?
     @State var settings = false
-    @AppStorage("palette") var palette = Palette.arc
+    @AppStorage("palette") var preset = Palette.arc
+    @AppStorage("customInk") var customInk = ""
+    @AppStorage("useCustomInk") var custom = false
+    @State var editingInk = false
+    var palette:Ink { Ink(preset,custom ? customInk:"") }
     @AppStorage("cards") var cards = true
     @AppStorage("tintStrength") var strength = 0.48
     @Environment(\.accessibilityReduceTransparency) var solid
     var ice: Color { palette.accent }
     var lilac: Color { palette.second }
-    var glassTint: Color { palette.base.opacity(0.09+strength*0.34) }
+    var glassTint: Color { palette[.glass].opacity(0.09+strength*0.34) }
     @AppStorage("compact") var compact = false
     @Environment(\.accessibilityReduceMotion) var reduced
     @AppStorage("bloom") var bloom = true
@@ -45,7 +49,9 @@ struct Panel: View {
     @Namespace var selection
     var measure: ((CGFloat)->Void)? = nil
     var liveHelix: some View {
-        Helix(color:ice,secondary:lilac,signal:mixer.signal,glow:bloom,moves:animate && !reduced && !mixer.preview)
+        MeterView(readout:mixer.readout) {
+            Helix(color:palette[.strandB],secondary:palette[.strandA],signal:mixer.signal,glow:bloom,moves:animate && !reduced && !mixer.preview)
+        }
     }
     var motion: Animation? { reduced || !animate ? nil : .timingCurve(0.22,0.75,0.26,1,duration:0.265) }
     var reveal: AnyTransition {
@@ -134,7 +140,7 @@ struct Panel: View {
                         removal:.opacity.animation(.easeIn(duration:0.11))))
                 }
             }
-        }.padding(15).frame(width:390).foregroundStyle(.white)
+        }.padding(15).frame(width:390).foregroundStyle(palette[.text])
         .fixedSize(horizontal:false,vertical:true)
         .onGeometryChange(for:CGFloat.self) { $0.size.height } action: { measure?($0) }
         .frame(minHeight:0,maxHeight:.infinity,alignment:.top)
@@ -174,7 +180,8 @@ struct Panel: View {
             }
         }
         .animation(motion,value:tip != nil)
-        .animation(motion,value:palette)
+        .environment(\.ink,palette)
+        .animation(motion,value:preset)
         .animation(motion,value:cards)
         .animation(motion,value:compact)
         .animation(motion,value:mixer.apps.map(\.id))
@@ -215,16 +222,29 @@ struct Panel: View {
                     }
                     Fader(value:binding(id,\.volume),range:0...1,tint:tint).accessibilityLabel("Volume")
                     percentage(m.volume).font(.caption).frame(width:36)
-                    Info("App volume","Drag the slider to change this app’s level. The speaker mutes it without changing your Mac’s volume. Open the sliders for listening modes.")
+                    Info("App volume","Drag the slider to set volume. The helix below it shows how loud this app sounds right now. The speaker mutes it without changing your Mac’s volume. Open the sliders for listening modes.")
                     IconAction(glyph:"slider.horizontal.3",label:"Room settings",active:expanded==id) {
                         withAnimation(motion) { expanded = expanded==id ? nil:id }
                     }
                 }
-                if meters { GeometryReader { geo in
-                    Capsule().fill(LinearGradient(colors:[lilac,tint,ice],startPoint:.leading,endPoint:.trailing))
-                        .frame(width:geo.size.width*CGFloat(min(1,mixer.levels[id] ?? 0)))
-                        .shadow(color:tint.opacity(bloom ? 0.55:0),radius:3)
-                }.frame(height:2).background(.white.opacity(0.07)).animation(motion == nil ? nil : .linear(duration:0.065),value:mixer.levels[id]) }
+                if meters {
+                    MeterView(readout:mixer.readout) {
+                        let amount = CGFloat(min(1,max(0,mixer.levels[id] ?? 0)))
+                        let meterColor = palette.overrides[.meter] == nil ? Color.white:palette[.meter]
+                        Helix(color:meterColor,secondary:meterColor,signal:mixer.sourceSignals[id] ?? StrandSignal(),
+                              glow:bloom,moves:motion != nil && !mixer.preview,track:true)
+                            .frame(height:16)
+                            .mask {
+                                GeometryReader { geo in
+                                    ZStack(alignment:.leading) {
+                                        Rectangle().opacity(0.14)
+                                        Rectangle().frame(width:geo.size.width*amount)
+                                    }
+                                    .animation(motion == nil ? nil : .linear(duration:0.065),value:amount)
+                                }
+                            }.allowsHitTesting(false)
+                    }
+                }
                 if expanded==id {
                     VStack(spacing:9) {
                         HStack(spacing:4) {
@@ -292,9 +312,11 @@ struct Panel: View {
                 Text("Appearance").font(.headline)
                 Info("Theme","Choose a color palette for the mixer and Settings. The checkmark shows the active theme.")
                 Spacer()
-                Text(palette.rawValue).font(.caption).foregroundStyle(ice)
+                Button { editingInk = true } label: {
+                    Label(custom ? "Edit colors":"Custom",systemImage:"slider.horizontal.3")
+                }.controlSize(.small).help("Customize colors for "+preset.rawValue)
             }
-            Swatches(choice:$palette)
+            Swatches(choice:$preset,custom:$custom)
             HStack(spacing:4) {
                 ForEach([true,false],id:\.self) { separate in
                     Button { cards = separate } label: {
@@ -316,7 +338,7 @@ struct Panel: View {
                 .accessibilityLabel("Menu transparency").disabled(solid)
             if solid { Text("Reduce Transparency is on in macOS.").font(.caption) }
             SettingSwitch("Compact mixer",$compact,"Hides the large output display and reduces spacing so more apps fit.")
-            SettingSwitch("Button glow",$bloom,"Adds soft light around active and pressed buttons.")
+            SettingSwitch("Glow effects",$bloom,"Adds a halo to active buttons and lights up the DNA strands on loud beats, including the menu icon.")
             SettingSwitch("Animations",$animate,"Smooths transitions and waveform movement inside the mixer. The live menu icon has its own switch.")
                 .disabled(reduced)
             if reduced { Text("Reduce Motion is on in macOS.").font(.caption) }

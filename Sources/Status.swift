@@ -10,7 +10,13 @@ struct LevelTrail {
     var silent: Bool { heights.allSatisfy { $0 == 0 } }
 }
 
-@MainActor final class StatusMeter {
+@MainActor final class StatusMeter: NSObject {
+    private var display: CADisplayLink?
+    private weak var source: Mixer?
+    @objc private func frame() {
+        guard let source else { display?.invalidate(); display = nil; return }
+        tick(source)
+    }
     weak var button: NSStatusBarButton?
     private var timer: Timer?
     private var trail = LevelTrail()
@@ -29,25 +35,33 @@ struct LevelTrail {
         let nextPulse = helix && !prefs.bool(forKey:"fullColorIcon")
         if nextPulse != pulse { lastSymbol = ""; pulse = nextPulse }
         let palette = Palette(rawValue:prefs.string(forKey:"palette") ?? "") ?? .arc
-        let nextColors = [NSColor(palette.second),NSColor(palette.accent)]
+        let nextColors = Ink(palette,prefs.bool(forKey:"useCustomInk") ? prefs.string(forKey:"customInk") ?? "" : "").strands
         let previousGlow = glow
         if nextColors != colors { lastSymbol = ""; colors = nextColors }
         glow = prefs.object(forKey:"bloom") == nil || prefs.bool(forKey:"bloom")
         if previousGlow != glow { lastSymbol = "" }
-        let fps = enabled && mixer.hasRoutes && !mixer.paused ? (prefs.bool(forKey:"ecoIcon") ? 6:(helix ? 24:15)) : 0
+        let fps = enabled && mixer.hasRoutes && !mixer.paused ? (prefs.bool(forKey:"ecoIcon") ? 6:(helix ? 60:15)) : 0
         if fps != rate || previousStyle != helix {
+            display?.invalidate()
+            display = nil
+            source = mixer
             timer?.invalidate()
             timer = nil
             rate = fps
             trail = LevelTrail()
-            if fps > 0 {
+            if fps == 60, let button {
+                let link = button.displayLink(target:self,selector:#selector(frame))
+                link.preferredFrameRateRange = CAFrameRateRange(minimum:30,maximum:60,preferred:60)
+                display = link
+                link.add(to:.main,forMode:.common)
+            } else if fps > 0 {
                 let t = Timer.scheduledTimer(withTimeInterval:1/Double(fps),repeats:true) { [weak self,weak mixer] _ in
                     MainActor.assumeIsolated {
                         guard let self, let mixer else { return }
                         self.tick(mixer)
                     }
                 }
-                t.tolerance = 0.008
+                t.tolerance = fps > 15 ? 0.001:0.008
                 RunLoop.main.add(t,forMode:.common)
                 timer = t
             }

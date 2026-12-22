@@ -47,16 +47,23 @@ struct WindowCheck {
         let idle = render(signal.frame(0))
         precondition(idle == render(Strand(),[.red,.green]))
         signal.sample(0.75,attack:0.75,at:0)
-        let samples = [0.0,0.12,0.24,0.36].map { render(signal.frame($0)) }
+        let samples = [0.04,0.12,0.24,0.36].map { render(signal.frame($0)) }
         precondition(Set(samples).count == samples.count)
-        precondition(signal.frame(0.1).light(0.18) > signal.frame(0.1).light(0.8))
+        precondition(signal.frame(0.1).light(0.04) > signal.frame(0.1).light(0.8))
         signal.sample(0.04,attack:0.04,at:0.2)
         let overlap = signal.frame(0.3)
-        precondition(overlap.light(0.715) > overlap.light(0.185) && overlap.light(0.185) > 0)
-        precondition(render(signal.frame(0.8)) == idle)
+        precondition(overlap.light(0.345) > overlap.light(0.035) && overlap.light(0.035) > 0)
+        precondition(render(signal.frame(1.2)) == idle)
         var quiet = StrandSignal()
         quiet.sample(0.05,attack:0,at:0)
         precondition(quiet.frame(0.1).power < signal.frame(0.22).power)
+        precondition(signal.frame(0.1).illumination > quiet.frame(0.1).illumination)
+        precondition(signal.frame(0.1).light(0.04) > signal.frame(0.1).light(0.35))
+        precondition(Ink.parse("#22aAff") == 0x22aaff && Ink.parse("XX0000") == nil)
+        var edited = Ink(.gruv)
+        for (i,key) in Part.allCases.enumerated() { edited.overrides[key] = i*12000 }
+        precondition(Ink(.gruv,edited.code).overrides == edited.overrides)
+        precondition(render(Strand(),edited.strands) != idle)
         var destination:Bool?
         let shortcuts = QuickMenu(mixer) { destination = $0 }
         let menu = shortcuts.make()

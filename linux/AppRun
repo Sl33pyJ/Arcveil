@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+dir=$(dirname "$(readlink -f "$0")")
+export ARCVEIL_EXEC="${APPIMAGE:-$dir/AppRun}"
+export LD_LIBRARY_PATH="$dir/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PATH="$dir/bin:$PATH"
+export QT_PLUGIN_PATH="$dir/plugins"
+unset QT_QPA_PLATFORMTHEME QT_STYLE_OVERRIDE
+if [ -n "${WAYLAND_DISPLAY:-}" ] && [ -z "${QT_QPA_PLATFORM:-}" ]; then
+    export QT_QPA_PLATFORM='wayland;xcb'
+fi
+exec "$dir/bin/arcveil" "$@"

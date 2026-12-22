@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Arcveil
+Comment=Per-app spatial audio mixer
+Exec=arcveil
+Icon=arcveil
+Categories=AudioVideo;Audio;Mixer;
+Terminal=false

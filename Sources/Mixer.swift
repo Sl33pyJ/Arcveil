@@ -2,6 +2,17 @@ import CoreAudio
 import AppKit
 import SwiftUI
 
+// Meter ticks invalidate only the small views that draw live audio.
+@MainActor final class AudioReadout: ObservableObject {
+    @Published var values = [String:Float]()
+}
+
+struct MeterView<Content:View>:View {
+    @ObservedObject var readout:AudioReadout
+    @ViewBuilder let content:()->Content
+    var body: some View { content() }
+}
+
 @MainActor final class Mixer: ObservableObject {
     @Published var apps = [Source]()
     @Published var mixes = [String:Mix]()
@@ -10,6 +21,7 @@ import SwiftUI
     @Published var warning = ""
     @Published var output = ""
     private(set) var signal = StrandSignal()
+    private(set) var sourceSignals = [String:StrandSignal]()
     private var samples = [String:(block:Int, time:Double)]()
     private var lastRead = -100.0
 
@@ -22,16 +34,24 @@ import SwiftUI
             let count = engine.blocks.load(ordering:.relaxed)
             if samples[id]?.block != count { samples[id] = (count,now) }
             let hit = Float(bitPattern:engine.attack.exchange(0,ordering:.relaxed))
-            if now-lastRead < 0.3 { accent = max(accent,hit) }
-            if let sample = samples[id], now-sample.time < 0.075 {
-                peak = max(peak,Float(bitPattern:engine.peak.load(ordering:.relaxed)))
+            let attack:Float = now-lastRead < 0.3 ? hit:0
+            let audible = samples[id].map { now-$0.time < 0.075 } ?? false
+            let level:Float = audible ? Float(bitPattern:engine.peak.load(ordering:.relaxed)):0
+            peak = max(peak,level)
+            accent = max(accent,attack)
+            if meters?.isValid == true {
+                sourceSignals[id,default:StrandSignal()].sample(Double(level),attack:Double(attack),at:now)
             }
         }
         lastRead = now
         signal.sample(Double(peak),attack:Double(accent),at:now)
         return peak
     }
-    @Published var levels = [String:Float]()
+    let readout = AudioReadout()
+    var levels:[String:Float] {
+        get { readout.values }
+        set { readout.values = newValue }
+    }
     @Published var paused = false
     private var routes = [String:Route]()
     private let audioQueue = DispatchQueue(label:"Arcveil.routeSetup",qos:.userInitiated)
@@ -101,13 +121,16 @@ import SwiftUI
     }
     func showMeters(_ show: Bool) {
         meters?.invalidate()
-        guard show else { levels.removeAll(); return }
+        guard show else { sourceSignals.removeAll(); levels.removeAll(); return }
         sampleSignal()
         meters = Timer.scheduledTimer(withTimeInterval:0.065,repeats:true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                let now = ProcessInfo.processInfo.systemUptime
+                let moving = self.signal.active(now)
                 self.sampleSignal()
-                self.levels = self.routes.mapValues { Float(bitPattern:$0.engine.peak.load(ordering:.relaxed)) }
+                let next = self.routes.mapValues { Float(bitPattern:$0.engine.peak.load(ordering:.relaxed)) }
+                if moving || self.signal.active(now) || next != self.levels { self.levels = next }
             }
         }
     }
@@ -154,6 +177,7 @@ import SwiftUI
         for route in routes.values { retire(route) }
         routes.removeAll()
         samples.removeAll()
+        sourceSignals.removeAll()
         signal = StrandSignal()
         levels.removeAll()
         solo = nil
@@ -191,6 +215,7 @@ import SwiftUI
         }
         for id in Array(routes.keys) where !selected.contains(id) || routes[id]?.ids != visible.first(where:{$0.id==id})?.processes {
             levels.removeValue(forKey:id)
+            sourceSignals.removeValue(forKey:id)
             samples.removeValue(forKey:id)
             retire(routes.removeValue(forKey:id))
         }
@@ -208,6 +233,7 @@ import SwiftUI
                 } else { connect(item) }
             } catch {
                 levels.removeValue(forKey:id)
+                sourceSignals.removeValue(forKey:id)
                 samples.removeValue(forKey:id)
                 retire(routes.removeValue(forKey:id))
                 selected.remove(id); blocked.insert(id)

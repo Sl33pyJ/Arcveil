@@ -12,7 +12,7 @@ extension EnvironmentValues {
 struct Info: View {
     @AppStorage("showInfo") var enabled = true
     @Environment(\.showTip) var show
-    @AppStorage("palette") var palette = Palette.arc
+    @Environment(\.ink) var palette
     let tip: Tip
     init(_ title:String,_ detail:String) { tip = Tip(title:title,detail:detail) }
     var body: some View {
@@ -29,7 +29,7 @@ struct SettingSwitch: View {
     let title: String
     @Binding var value: Bool
     let detail: String
-    @AppStorage("palette") var palette = Palette.arc
+    @Environment(\.ink) var palette
     init(_ title:String,_ value:Binding<Bool>,_ detail:String) {
         self.title = title
         _value = value
@@ -49,7 +49,7 @@ struct MenuOptions: View {
     @AppStorage("liveIcon") var live = false
     @AppStorage("fullColorIcon") var fullColor = false
     @AppStorage("barMeter") var bars = false
-    @AppStorage("palette") var palette = Palette.arc
+    @Environment(\.ink) var palette
     @AppStorage("ecoIcon") var eco = false
     @AppStorage("meters") var meters = true
     @Environment(\.accessibilityReduceMotion) var reduced
@@ -101,10 +101,10 @@ struct MenuOptions: View {
                 Label(reduced ? "Reduce Motion is on, so your icon stays still." : "Live animation uses extra power. Energy saver reduces the refresh rate.",systemImage:"leaf")
                     .font(.callout).fixedSize(horizontal:false,vertical:true)
                     .padding(10).background(.white.opacity(0.07),in:RoundedRectangle(cornerRadius:10))
-                SettingSwitch("Energy saver",$eco,"Updates 6 times a second instead of 24 for Pulse or Helix or 15 for Bars. Audio quality stays the same.")
+                SettingSwitch("Energy saver",$eco,"Limits the icon to 6 updates per second. Pulse and Helix normally run at up to 60, and Bars runs at 15. Audio quality stays the same.")
             }
             Divider()
-            SettingSwitch("Source level meters",$meters,"Show a thin volume indicator underneath each linked app in the mixer.")
+            SettingSwitch("Source level meters",$meters,"Show a separate DNA level meter below each app. Its bright section follows that app’s sound.")
             Divider()
             Label("Quick controls",systemImage:"cursorarrow.click.2").font(.headline)
             Text("Right-click or Control-click Arcveil in the menu bar to open Settings, pause mixing, clear a solo or switch to compact mode.").font(.callout).fixedSize(horizontal:false,vertical:true)
