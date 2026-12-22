@@ -313,7 +313,6 @@ struct Panel: View {
                     Label(custom ? "Edit colors":"Custom",systemImage:"slider.horizontal.3")
                 }.controlSize(.small).help("Customize colors for "+preset.rawValue)
             }
-            Swatches(choice:$preset,custom:$custom)
             ThemeLibrary(preset:$preset,code:$customInk,custom:$custom)
             HStack(spacing:4) {
                 ForEach([true,false],id:\.self) { separate in

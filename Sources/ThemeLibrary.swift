@@ -16,6 +16,14 @@ struct MonkeyPalette:Decodable,Identifiable {
         return result
     }()
 }
+struct ThemeEntry:Identifiable {
+    let id:String,name:String
+    let builtin:Palette?
+    let imported:MonkeyPalette?
+    var ink:Ink { builtin.map{Ink($0)} ?? Ink(.ember,imported?.code ?? "") }
+    static let all:[ThemeEntry] = Palette.allCases.map { ThemeEntry(id:"native:"+$0.rawValue,name:$0.rawValue,builtin:$0,imported:nil) }
+        + MonkeyPalette.all.map { ThemeEntry(id:$0.name,name:$0.name.replacingOccurrences(of:"_",with:" "),builtin:nil,imported:$0) }
+}
 struct ThemeLibrary:View {
     @Binding var preset:Palette
     @Binding var code:String
@@ -23,46 +31,59 @@ struct ThemeLibrary:View {
     @AppStorage("monkeyTheme") var chosen = ""
     @State private var open = false
     @State private var query = ""
-    @State private var lightOnly = false
     @Environment(\.ink) var palette
-    var matches:[MonkeyPalette] {
-        MonkeyPalette.all.filter { (query.isEmpty || $0.name.replacingOccurrences(of:"_",with:" ").localizedCaseInsensitiveContains(query)) && (!lightOnly || isLight($0.bg)) }
+    @Environment(\.arcMotion) var animate
+    @Environment(\.accessibilityReduceMotion) var reduced
+    var matches:[ThemeEntry] {
+        ThemeEntry.all.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
     }
-    func isLight(_ hex:String)->Bool {
-        guard let n=Ink.parse(hex) else { return false }
-        return Double(n>>16)*0.2126+Double((n>>8)&255)*0.7152+Double(n&255)*0.0722>140
+    var selectedName:String {
+        custom ? (chosen.isEmpty ? "Custom":chosen.replacingOccurrences(of:"_",with:" ")):preset.rawValue
+    }
+    func selected(_ item:ThemeEntry)->Bool {
+        if let native=item.builtin { return !custom && preset == native }
+        return custom && chosen == item.id
     }
     var body:some View {
         VStack(alignment:.leading,spacing:8) {
             Button {
-                withAnimation(.easeOut(duration:0.18)) { open.toggle() }
+                withAnimation(animate && !reduced ? .easeOut(duration:0.18):nil) { open.toggle() }
             } label: {
-                HStack {
-                    Image(systemName:"paintpalette")
+                HStack(spacing:7) {
+                    HStack(spacing:-3) {
+                        ForEach([palette.accent,palette.second,palette[.cinema]],id:\.self) { color in
+                            Circle().fill(color).frame(width:9,height:9)
+                        }
+                    }
                     Text("Theme library")
                     Spacer()
-                    Text(custom && !chosen.isEmpty ? chosen.replacingOccurrences(of:"_",with:" "):String(MonkeyPalette.all.count)).font(.caption).lineLimit(1).foregroundStyle(.secondary)
+                    Text(selectedName).font(.caption).lineLimit(1).foregroundStyle(.secondary)
                     Image(systemName:open ? "chevron.up":"chevron.down").font(.caption)
                 }.font(.callout.weight(.medium)).padding(9).contentShape(Rectangle())
-            }.buttonStyle(Bloom(color:palette.accent))
+            }.buttonStyle(Bloom(color:palette.accent)).accessibilityLabel("Theme library, "+selectedName)
             if open {
                 HStack {
                     Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Search themes",text:$query).textFieldStyle(.plain)
+                    TextField("Search 197 themes",text:$query).textFieldStyle(.plain)
                     if !query.isEmpty { Button { query="" } label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain) }
                 }.padding(9).background(palette[.text].opacity(0.055),in:Capsule())
                 ScrollView {
                     LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:5) {
-                        ForEach(matches) { theme in
-                            let ink=Ink(.ember,theme.code)
+                        ForEach(matches) { item in
+                            let ink=item.ink
                             Button {
-                                preset = .ember;code=theme.code;custom=true;chosen=theme.name
+                                if let native=item.builtin {
+                                    preset=native;custom=false;chosen=""
+                                }else if let theme=item.imported {
+                                    preset = .ember;code=theme.code;custom=true;chosen=theme.name
+                                }
+                                withAnimation(animate && !reduced ? .easeOut(duration:0.18):nil) { open=false }
                             } label: {
                                 HStack(spacing:5) {
                                     Circle().fill(ink.accent).frame(width:8,height:8)
-                                    Text(theme.name.replacingOccurrences(of:"_",with:" ")).font(.system(size:10,weight:.medium)).lineLimit(1)
+                                    Text(item.name).font(.system(size:10,weight:.medium)).lineLimit(1)
                                     Spacer(minLength:0)
-                                    if custom && chosen == theme.name { Image(systemName:"checkmark").font(.system(size:9,weight:.bold)) }
+                                    if selected(item) { Image(systemName:"checkmark").font(.system(size:9,weight:.bold)) }
                                 }.foregroundStyle(ink[.text]).padding(9).frame(maxWidth:.infinity)
                                 .background(ink.base,in:RoundedRectangle(cornerRadius:8))
                                 .contentShape(Rectangle())

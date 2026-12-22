@@ -1,10 +1,10 @@
-![Arcveil · Ember 0.9.0 · Per-app audio for macOS and Linux](Art/Ember.svg)
+![Arcveil · Ember 0.9.1 · Per-app audio for macOS and Linux](Art/Ember.svg)
 
 <p align="center">
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.9.0/Arcveil-0.9.0-arm64.zip"><b>Download for Mac</b></a>　·　
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.9.0/Arcveil-x86_64.AppImage"><b>Linux AppImage</b></a>　·　
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.9.0/Arcveil-x86_64.tar.gz">Portable Linux</a>　·　
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.9.0/SHA256SUMS">Checksums</a>
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.9.1/Arcveil-0.9.1-arm64.zip"><b>Download for Mac</b></a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.9.1/Arcveil-x86_64.AppImage"><b>Linux AppImage</b></a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.9.1/Arcveil-x86_64.tar.gz">Portable Linux</a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.9.1/SHA256SUMS">Checksums</a>
 </p>
 
 **Turn down a browser, bring a vocal forward, or listen to one app on its own.** Arcveil keeps a separate mix for each linked app in your menu bar or desktop tray. Audio stays on your computer. No subscription or account required.
@@ -38,7 +38,7 @@ Use compact mode, lower the icon refresh rate or switch animation off.
 
 *The animation uses the macOS interface with simulated audio levels. Linux uses native Qt controls and desktop compositing.*
 
-## New in 0.9.0
+## New in 0.9.1
 
 **Keep playback, input gain and your mix in one place.** The compact player uses a soft theme glow on its panel, title and controls. The output helix stays in the output card.
 
@@ -59,7 +59,7 @@ On macOS, Apple Music and Spotify use Automation. YouTube and YouTube Music work
 
 ## Theme library
 
-Browse 187 additional named palettes in Style settings. Search by name and preview the colors before selecting. The collection includes both dark and light palettes, with matching text, slider, glow and control colors.
+Browse all 197 palettes in one collapsible library in Style settings. Search by name and preview the colors before selecting. Choosing a palette closes the library and leaves only its name visible. Both dark and light palettes update text, sliders, glow and controls together.
 
 <p align="center">
 <img src="Art/ThemeLibrary.png" width="38%" alt="Searchable theme library in a dark palette">

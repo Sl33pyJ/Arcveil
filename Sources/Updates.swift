@@ -76,7 +76,7 @@ struct PublicRelease: Decodable, Sendable {
     @Published var available:PublicRelease?
     @Published var installed = false
     private var timer:Timer?
-    var current:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0.9.0" }
+    var current:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "0.9.1" }
     func start() {
         due()
         timer = Timer.scheduledTimer(withTimeInterval:3600,repeats:true) { _ in

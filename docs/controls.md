@@ -20,7 +20,7 @@ The music panel uses a slow glow while playing. Its icon stays still. Glow effec
 
 ## Theme library
 
-Open Settings → Style → Theme library on macOS, or use the Theme library search field on Linux. Browse 187 named palettes, including light and dark colors. Imported palettes populate all native color roles. Custom colors can be adjusted further. Your ten original palettes remain available above the library.
+Open Settings → Style → Theme library. All 197 palettes share this collapsible library on both platforms. Search by name, select a palette and the library closes automatically. The selected name remains visible. Custom colors can be adjusted further.
 
 ## Source visibility
 

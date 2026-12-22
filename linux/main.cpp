@@ -22,7 +22,7 @@ class Mixer:public QWidget {
     Utilities utility;
     QFutureWatcher<Utilities> utilityWatcher;
     QTimer utilityTimer;
-    bool inputs=false,commandBusy=false,otherInputs=false;
+    bool inputs=false,commandBusy=false,otherInputs=false,themeLibraryOpen=false;
     QString utilityError;
     QMap<QString,QStringList> queuedInputs;
     bool utilityDirty=false;
@@ -460,36 +460,36 @@ void Mixer::options(QVBoxLayout *box){
         auto header=row(box);label(header,"Appearance",14,true);info(header,"Choose a theme or customize individual colors.");header->addStretch();
         button(header,editing?"Done":"Custom","Customize colors",[this]{editing=!editing;rebuild();},editing);
         if(!editing){
-        QHBoxLayout *r=nullptr; int n=0;
-        const QStringList order={"Neon Drift","Arcveil","Gruvbox","Catppuccin Mocha","Nord","Dracula","Tokyo Night","Solarized Dark","Rosé Pine","Ember"};
-        for(auto name:order){
-            if(n++%2==0)r=row(box);
-            auto b=button(r,name,name,[this,name]{prefs.setValue("theme",name);prefs.remove("monkeyTheme");prefs.setValue("custom",false);rebuild();},
-                prefs.value("theme","Ember")==name && !prefs.value("custom").toBool());
-            auto colors=themes()[name].split(' ');
-            QPixmap dots(54,22);dots.fill(Qt::transparent);
-            QPainter paint(&dots);paint.setRenderHint(QPainter::Antialiasing);paint.setPen(Qt::NoPen);
-            for(int i=1;i<=3;i++){paint.setBrush(QColor("#"+colors[i]));paint.drawEllipse(1+16*(i-1),1,20,20);}
-            paint.end();dots.setDevicePixelRatio(2);b->setIcon(QIcon(dots));b->setIconSize(QSize(27,11));
-            QString edge=b->property("active").toBool()?"#"+colors[1]:"transparent";
-            b->setStyleSheet("text-align:left;color:#f3f5ff;background:#"+colors[0]+";border:1px solid "+edge+";");
-        }
         auto library=row(box);
-        label(library,"Theme library",12,true);
+        QString currentTheme=prefs.value("custom").toBool()?prefs.value("monkeyTheme","Custom").toString():prefs.value("theme","Ember").toString();
+        currentTheme.replace('_',' ');
+        button(library,"Theme library · "+currentTheme+(themeLibraryOpen?"  ⌃":"  ⌄"),"Open theme library",[this]{themeLibraryOpen=!themeLibraryOpen;rebuild();});
+        if(themeLibraryOpen){
         auto themesBox=new QComboBox;themesBox->setEditable(true);themesBox->setInsertPolicy(QComboBox::NoInsert);themesBox->setMaxVisibleItems(12);
-        themesBox->addItem("Choose a theme…","");
-        for(auto value:monkeyThemes()){
-            auto theme=value.toObject();
-            QPixmap swatch(24,16);swatch.fill(QColor(theme["bg"].toString()));
-            QPainter p(&swatch);p.setBrush(QColor(theme["main"].toString()));p.setPen(Qt::NoPen);p.drawEllipse(8,3,10,10);p.end();
-            auto name=theme["name"].toString();auto display=name;display.replace('_',' ');
-            themesBox->addItem(QIcon(swatch),display,name);
+        themesBox->setToolTip("Search 197 themes");
+        const QStringList nativeOrder={"Neon Drift","Arcveil","Gruvbox","Catppuccin Mocha","Nord","Dracula","Tokyo Night","Solarized Dark","Rosé Pine","Ember"};
+        for(auto name:nativeOrder){
+            auto c=themes()[name].split(' ');
+            QPixmap image(24,16);image.fill(QColor("#"+c[0]));
+            QPainter p(&image);p.setBrush(QColor("#"+c[1]));p.setPen(Qt::NoPen);p.drawEllipse(8,3,10,10);p.end();
+            themesBox->addItem(QIcon(image),name,"native:"+name);
         }
-        themesBox->setCurrentIndex(qMax(0,themesBox->findData(prefs.value("monkeyTheme"))));
+        for(auto value:monkeyThemes()){
+            auto t=value.toObject();QPixmap image(24,16);image.fill(QColor(t["bg"].toString()));
+            QPainter p(&image);p.setBrush(QColor(t["main"].toString()));p.setPen(Qt::NoPen);p.drawEllipse(8,3,10,10);p.end();
+            auto name=t["name"].toString();auto display=name;display.replace('_',' ');
+            themesBox->addItem(QIcon(image),display,name);
+        }
+        QString selected=prefs.value("custom").toBool()?prefs.value("monkeyTheme").toString():"native:"+prefs.value("theme","Ember").toString();
+        themesBox->setCurrentIndex(qMax(0,themesBox->findData(selected)));
         themesBox->completer()->setFilterMode(Qt::MatchContains);themesBox->completer()->setCaseSensitivity(Qt::CaseInsensitive);
-        themesBox->setToolTip("Search 187 color palettes");library->addWidget(themesBox,1);
+        box->addWidget(themesBox);
         connect(themesBox,QOverload<int>::of(&QComboBox::activated),this,[this,themesBox](int index){
             auto chosen=themesBox->itemData(index).toString();if(chosen.isEmpty())return;
+            themeLibraryOpen=false;
+            if(chosen.startsWith("native:")){
+                prefs.setValue("theme",chosen.mid(7));prefs.remove("monkeyTheme");prefs.setValue("custom",false);rebuild();return;
+            }
             for(auto value:monkeyThemes()){
                 auto t=value.toObject();if(t["name"].toString()!=chosen)continue;
                 QMap<QString,QString> colors={{"Background","bg"},{"Glass","bg"},{"Text","text"},{"Icons","text"},
@@ -499,6 +499,7 @@ void Mixer::options(QVBoxLayout *box){
                 prefs.setValue("theme","Ember");prefs.setValue("custom",true);prefs.setValue("monkeyTheme",chosen);rebuild();break;
             }
         });
+        }
         auto surfaces=row(box);
         for(bool cards:{true,false})button(surfaces,cards?"Glass cards":"Single surface","Choose layout",[this,cards]{prefs.setValue("cards",cards);rebuild();},look.cards==cards);
         info(surfaces,"Glass cards separate each source. Single surface removes the extra background.");
@@ -558,7 +559,7 @@ void Mixer::options(QVBoxLayout *box){
             }
             if(!ok){login->setChecked(!on);QMessageBox::warning(this,"Arcveil","Could not change startup. Check the install path and permissions.");}
         });
-        label(box,"Arcveil   ·   0.9.0",16,true);
+        label(box,"Arcveil   ·   0.9.1",16,true);
         choice("Check for updates","frequency",{"Manually","Daily","Weekly","Every two weeks","Monthly"},2);
         label(box,updateText)->setWordWrap(true);
         if(!installed && updater.state()==QProcess::NotRunning){

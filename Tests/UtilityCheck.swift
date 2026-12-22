@@ -18,6 +18,7 @@ import SwiftUI
     precondition(SourceVisibility().hidden.contains(a.id))
     visibility.set(a,hidden:false)
     precondition(!visibility.hidden.contains(a.id))
+    precondition(ThemeEntry.all.count==197 && Set(ThemeEntry.all.map(\.id)).count==197)
     precondition(MonkeyPalette.all.count==187)
     for theme in MonkeyPalette.all {
         let ink=Ink(.ember,theme.code)

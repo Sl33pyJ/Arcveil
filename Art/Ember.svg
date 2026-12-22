@@ -8,7 +8,7 @@
 <rect width="1160" height="260" rx="26" fill="url(#warm)"/>
 <rect x="520" y="12" width="624" height="236" rx="22" fill="url(#grid)"/>
 <g font-family="Inter, Helvetica, Arial, sans-serif">
-<text x="58" y="62" fill="#ff924d" font-size="16" font-weight="700" letter-spacing="4">EMBER  /  0.9.0</text>
+<text x="58" y="62" fill="#ff924d" font-size="16" font-weight="700" letter-spacing="4">EMBER  /  0.9.1</text>
 <text x="54" y="151" fill="#fff9f3" font-size="88" font-weight="700" letter-spacing="-4">Arcveil</text>
 <text x="60" y="202" fill="#ddcfc7" font-size="23">Per-app audio for macOS and Linux</text>
 </g>

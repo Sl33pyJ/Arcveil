@@ -37,6 +37,7 @@ int main(int argc,char **argv){
         if(!prefs.value("hiddenSources").toStringList().isEmpty())qFatal("Source not restored");
         click("Style");
         auto selectTheme=[&](QString name){
+            click("Open theme library");
             for(auto cb:mixer.findChildren<QComboBox*>()){
                 int index=cb->findData(name);
                 if(index>=0){cb->setCurrentIndex(index);QMetaObject::invokeMethod(cb,"activated",Q_ARG(int,index));wait(500);return;}
