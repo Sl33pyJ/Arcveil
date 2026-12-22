@@ -93,15 +93,17 @@ struct GeneralOptions: View {
             if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.orange) }
             SettingSwitch("Show info buttons",$showInfo,"Shows these small explanations throughout Arcveil. Turn this back on in General whenever you need them.")
             Divider()
+            UpdateControls()
+            Divider()
             Label("Keyboard controls",systemImage:"keyboard").font(.headline)
             Text("Use Tab to focus a slider and ← or → to fine-tune by 1%. Press Esc to dismiss the mixer.")
                 .font(.callout).foregroundStyle(.secondary)
             Divider()
-            Label("Arcveil 0.6.0",systemImage:"waveform").font(.headline)
+            Label("Arcveil 0.7.0",systemImage:"waveform").font(.headline)
             Text("Made by sl33py_builds · GPLv3").font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("GitHub") { NSWorkspace.shared.open(URL(string:"https://github.com/Sl33pyJ/Arcveil")!) }.buttonStyle(Bloom(color:tint)).foregroundStyle(tint)
-                Button("Updates") { NSWorkspace.shared.open(URL(string:"https://github.com/Sl33pyJ/Arcveil/releases")!) }.buttonStyle(Bloom(color:tint)).foregroundStyle(tint)
+                Button("Release notes") { NSWorkspace.shared.open(URL(string:"https://github.com/Sl33pyJ/Arcveil/releases")!) }.buttonStyle(Bloom(color:tint)).foregroundStyle(tint)
                 Spacer()
                 Button("Quit Arcveil") { NSApp.terminate(nil) }.buttonStyle(Bloom(color:tint)).keyboardShortcut("q")
             }

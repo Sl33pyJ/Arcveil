@@ -28,7 +28,32 @@ class Mixer:public QWidget {
     QTimer tick,refresh;
     QFutureWatcher<Snapshot> watcher;
     QScrollArea *scroll;
-    QList<DNA*> visuals;
+    QList<QWidget*> visuals;
+    QProcess updater;
+    QString updateText="Check GitHub for stable releases",available;
+    bool installed=false;
+    void check(bool manual=false, bool install=false){
+        if(installed || closing || updater.state()!=QProcess::NotRunning)return;
+        int days=QList<int>{0,1,7,14,30}.value(prefs.value("frequency",2).toInt());
+        auto now=QDateTime::currentSecsSinceEpoch();
+        if(!manual && (!days || now-prefs.value("checked").toLongLong()<days*86400))return;
+        if(!manual && !available.isEmpty())return;
+        if(install && qEnvironmentVariableIsEmpty("ARCVEIL_EXEC")){updateText="Update this source build with Git.";rebuild();return;}
+        prefs.setValue("checked",now);
+        auto file=QCoreApplication::applicationDirPath()+"/update.py";
+        if(!QFile::exists(file) || QStandardPaths::findExecutable("python3").isEmpty()){
+            updateText="Install Python 3 or use GitHub releases.";rebuild();return;
+        }
+        QStringList args={"-I",file};
+        if(install)args<<available;
+        available.clear();
+        updateText=install?"Downloading and verifying…":"Checking GitHub…";
+        auto env=QProcessEnvironment::systemEnvironment();
+        env.remove("LD_LIBRARY_PATH");
+        updater.setProcessEnvironment(env);
+        updater.start("python3",args);
+        if(settings)rebuild();
+    }
     QSet<QString> blocked;
     int tab=0;
     QString key(QString id){return "apps/"+id+"/";}
@@ -167,9 +192,14 @@ class Mixer:public QWidget {
     DNA *dna(QBoxLayout *box,Motion &m,bool track=false) {
         auto v=new DNA(&look,&m,track);visuals<<v;box->addWidget(v);return v;
     }
-    template<typename F> void slider(QBoxLayout *h,int val,int lo,int hi,QString name,F update){
+    template<typename F> void slider(QBoxLayout *h,int val,int lo,int hi,QString name,F update,Motion *audio=nullptr){
         auto f=new Fader(&look,val,lo,hi);f->setAccessibleName(name);
+        if(audio){f->audio=audio;visuals<<f;}
         h->addWidget(f,1);auto l=label(h,QString::number(val)+"%",11,true);l->setFixedWidth(37);
+        if(look.glow){
+            auto shadow=new QGraphicsDropShadowEffect(l);shadow->setOffset(0,1);
+            shadow->setColor(fade(look.c[1],.46));shadow->setBlurRadius(7);l->setGraphicsEffect(shadow);
+        }
         connect(f,&QSlider::valueChanged,this,[=](int n){l->setText(QString::number(n)+"%");update(n);});
     }
     void source(QVBoxLayout *box,QString id);
@@ -213,9 +243,9 @@ void Mixer::source(QVBoxLayout *box,QString id){
     if(a.link){
         auto line=row(v);
         button(line,a.mute?"Muted":"Mute","Toggle mute",[this,id]{states[id].mute=!states[id].mute;apply(id);rebuild();},a.mute);
-        slider(line,qRound(a.mix.volume*100),0,100,"Volume",[this,id](int n){states[id].mix.volume=n*.01f;apply(id);});
-        info(line,"The slider sets this app’s level. The DNA below it follows this app’s audio.");
-        if(look.meters)dna(v,a.motion,true);
+        slider(line,qRound(a.mix.volume*100),0,100,"Volume",[this,id](int n){states[id].mix.volume=n*.01f;apply(id);},&a.motion);
+        info(line,"The slider sets this app’s level. The filled portion glows with this app’s audio.");
+
         if(a.expanded) {
             auto buttons=row(v);
             for(int i=0;i<4;i++){
@@ -285,7 +315,7 @@ void Mixer::options(QVBoxLayout *box){
         choice("Tray icon","icon",{"Static","Pulse","Helix","Bars"},1);
         label(box,"Live icons use extra power. Energy saver reduces tray refreshes. Some desktops need a tray extension.")->setWordWrap(true);
         option(box,"Energy saver","eco",false,"Limit tray updates to six per second.");
-        option(box,"Source level meters","meters",true,"Show a reactive helix below each app.");
+        option(box,"Reactive volume glow","meters",true,"Brighten the filled track with each app’s sound. Requires glow and animations.");
         label(box,"Right-click the icon for quick controls. The mixer stays available as a window on desktops without a tray.")->setWordWrap(true);
     } else {
         option(box,"Show info buttons","help",true,"Show explanations beside controls.");
@@ -306,7 +336,13 @@ void Mixer::options(QVBoxLayout *box){
             }
             if(!ok){login->setChecked(!on);QMessageBox::warning(this,"Arcveil","Could not change startup. Check the install path and permissions.");}
         });
-        label(box,"Arcveil   ·   Linux preview",16,true);
+        label(box,"Arcveil   ·   0.7.0",16,true);
+        choice("Check for updates","frequency",{"Manually","Daily","Weekly","Every two weeks","Monthly"},2);
+        label(box,updateText)->setWordWrap(true);
+        if(!installed && updater.state()==QProcess::NotRunning){
+            if(available.isEmpty())button(box,"Check now","Look for a stable GitHub release",[this]{check(true);});
+            else button(box,"Install "+available,"Verify and update on disk",[this]{check(true,true);});
+        }
         label(box,"sl33py_builds   /   GPL-3.0-only");
         label(box,"Press + to link. S isolates a linked app. Pause returns all streams to their previous outputs. Ctrl+Q quits.")->setWordWrap(true);
         button(box,"GitHub and releases","Open project",[this]{QDesktopServices::openUrl(QUrl("https://github.com/Sl33pyJ/Arcveil/releases"));});
@@ -325,6 +361,7 @@ void Mixer::render(){
     label(h,settings?"Settings":"Arcveil",19,true);
     if(settings||look.compact)dna(h,total)->setFixedSize(65,26);
     h->addStretch();
+    if(!settings && !available.isEmpty())button(h,"Update","Open updates",[this]{settings=true;tab=3;rebuild();});
     auto coffee=button(h,"☕","Support sl33py_builds",[]{QDesktopServices::openUrl(QUrl("https://ko-fi.com/sl33pyt0ast"));});
     coffee->setStyleSheet("color:"+look.c[10].name());
     button(h,pause?"▶":"Ⅱ","Pause or resume all routing",[this]{togglePause();},pause);
@@ -364,10 +401,10 @@ void Mixer::render(){
     QScrollArea,QScrollArea>QWidget>QWidget {background:transparent;border:none;}
     QScrollArea {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 %2,stop:0.65 %3,stop:1 %4);}
     QPushButton,QComboBox {padding:6px 9px;border-radius:9px;border:1px solid transparent;background:rgba(255,255,255,15);}
-    QPushButton:hover,QPushButton:focus,QPushButton[active=true] {border-color:%5;color:%5;background:rgba(255,255,255,26);}
+    QPushButton:hover,QPushButton:focus,QPushButton[active=true] {border-color:rgba(255,255,255,28);color:%5;background:rgba(255,255,255,26);}
     QComboBox QAbstractItemView,QMenu,QDialog,QLineEdit {background:%3;color:%1;}
-    QFrame#card {background:%6;border:1px solid rgba(255,255,255,32);border-radius:15px;}
-    QFrame#output {background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 %2,stop:1 %4);border:1px solid rgba(255,255,255,32);border-radius:15px;}
+    QFrame#card {background:%6;border:1px solid rgba(255,255,255,12);border-radius:18px;}
+    QFrame#output {background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 %2,stop:1 %4);border:1px solid rgba(255,255,255,12);border-radius:18px;}
     QScrollBar:vertical {width:6px;background:transparent;} QScrollBar::handle:vertical {background:%5;}
     )").arg(look.c[9].name(),blend(look.c[0],look.c[1],.13).name(),look.c[0].name(),
         blend(look.c[0],look.c[2],.14).name(),look.c[1].name(),look.cards?blend(look.c[8],Qt::white,.06).name():"transparent"));
@@ -402,6 +439,16 @@ Mixer::Mixer() {
     connect(&refresh,&QTimer::timeout,this,[this]{poll();});
     connect(&tick,&QTimer::timeout,this,[this]{frame();});
     connect(qApp,&QCoreApplication::aboutToQuit,this,[this]{shutdown();});
+    connect(&updater,QOverload<int,QProcess::ExitStatus>::of(&QProcess::finished),this,[this](int code,QProcess::ExitStatus status){
+        auto result=QString::fromUtf8(updater.readAllStandardOutput()).trimmed();
+        if(code || status!=QProcess::NormalExit)updateText="Update failed. "+result.left(150);
+        else if(result.startsWith("v")){available=result;updateText="Available on GitHub · "+result;tray.setToolTip("Arcveil · "+result+" available");}
+        else {updateText=result;installed=result.startsWith("Installed ");}
+        if(!closing && (settings || !available.isEmpty()))rebuild();
+    });
+    auto schedule=new QTimer(this);
+    connect(schedule,&QTimer::timeout,this,[this]{check();});schedule->start(3600000);
+    QTimer::singleShot(3000,this,[this]{check();});
     render();clock.start();tick.start(60);refresh.start(1500);poll();
 }
 

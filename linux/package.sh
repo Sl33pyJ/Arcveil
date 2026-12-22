@@ -11,7 +11,7 @@ mkdir -p "$app"/{lib,bin,licenses,plugins/platforms}
 cp AppRun Arcveil.desktop ../LICENSE ../NOTICE "$app"
 cp ../Art/Mark.png "$app/arcveil.png"
 cp ../Art/Mark.png "$app/bin"
-cp arcveil "$(command -v pactl)" "$app/bin/"
+cp update.py arcveil "$(command -v pactl)" "$app/bin/"
 strip "$app/bin/arcveil"
 printf '[Paths]\nPlugins=../plugins\n' >"$app/bin/qt.conf"
 plugins=$(qmake -query QT_INSTALL_PLUGINS)
@@ -36,7 +36,7 @@ while read -r pkg; do
   if [[ -f "$f" ]]; then cp -L "$f" "$app/licenses/$pkg"; fi
   dpkg-query -W -f='${source:Package} ${source:Version}\n' "$pkg" >> "$app/licenses/packages"
 done <dist/deps
-cp -r /usr/share/common-licenses "$app/licenses/"
+cp -rL /usr/share/common-licenses "$app/licenses/"
 printf '%s\n' 'Debian bookworm shared libraries. Sources by package and version at https://snapshot.debian.org/package/ and https://sources.debian.org/. AppImage runtime https://github.com/AppImage/type2-runtime' >"$app/licenses/SOURCES"
 if [[ -n ${RUNTIME:-} ]]; then
     file="dist/Arcveil-$arch.AppImage"
@@ -45,3 +45,5 @@ if [[ -n ${RUNTIME:-} ]]; then
     chmod +x "$file"
     sha256sum "$file"
 fi
+
+tar -czf "dist/Arcveil-$arch.tar.gz" -C dist Arcveil

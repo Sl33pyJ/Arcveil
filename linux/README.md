@@ -7,7 +7,7 @@ A per-app stereo mixer for Linux desktops. Built in C++17 and Qt with a separate
 
 ## Install the preview
 
-[Download the x86-64 preview](https://github.com/Sl33pyJ/Arcveil/releases/tag/v0.6.0-linux.1) for a modern glibc desktop (2.36 or newer). Use Desktop Mode on Bazzite. Start with **Arcveil-x86_64.AppImage**. Keep the file in a permanent location if using Launch at login.
+[Download the x86-64 preview](https://github.com/Sl33pyJ/Arcveil/releases/tag/v0.7.0) for a modern glibc desktop (2.36 or newer). Use Desktop Mode on Bazzite. Start with **Arcveil-x86_64.AppImage**. Keep the file in a permanent location if using Launch at login.
 
 ```sh
 chmod +x Arcveil-x86_64.AppImage
@@ -30,6 +30,10 @@ Run as your desktop user. The desktop supplies its graphics driver, fonts and a 
 3. Choose **Direct** for clean stereo with volume control, **Arena** to preserve in-game positioning, **Studio** for short room reflections or **Cinema** for a larger space. Adjust depth and width in Studio or Cinema. Try Arena first with a game's own binaural renderer.
 4. **S** solos among linked apps only. Click again to clear. **Mute** affects that source. **−** disconnects and forgets its link. The pause button releases routing for all linked apps. **Ctrl+Q** quits.
 5. The gear opens Style, Audio, Tray and General. Audio defaults apply to new sources. Disable animations or enable Energy saver to reduce tray updates. Transparency affects the window and depends on desktop compositing.
+
+## Updates
+
+Open **Settings → General** to choose a check interval or check now. The portable builds use system Python 3 and HTTPS to check the latest stable GitHub release. Install updates explicitly, then quit and reopen. AppImage updates replace the file in place. Archive updates swap the entire Arcveil folder and leave the old folder beside it as a backup. Keep personal files outside this folder. Both formats need write access. Update source builds from Git.
 
 ## How it works
 

@@ -1,10 +1,12 @@
 import SwiftUI
 
 enum Palette: String, CaseIterable {
+    case neon = "Neon Drift"
     case arc = "Arcveil", gruv = "Gruvbox", mocha = "Catppuccin Mocha", nord = "Nord"
     case dracula = "Dracula", tokyo = "Tokyo Night", solar = "Solarized Dark", rose = "Rosé Pine"
     var values: (Int,Int,Int,Int) {
         switch self {
+        case .neon: (0x0b1026,0x52dfff,0xff58ae,0xffda62)
         case .arc: (0x121827,0x63e8e3,0xb8a3ff,0xffba70)
         case .gruv: (0x282828,0xfabd2f,0xb8bb26,0xfe8019)
         case .mocha: (0x1e1e2e,0xcba6f7,0x89dceb,0xf5c2e7)
@@ -59,7 +61,7 @@ struct Swatches: View {
                         Spacer(minLength:0)
                         if !custom && choice==p { Image(systemName:"checkmark").font(.caption.bold()).foregroundStyle(p.accent) }
                     }.padding(9).background(p.base.opacity(0.85),in:RoundedRectangle(cornerRadius:10))
-                    .overlay(RoundedRectangle(cornerRadius:10).stroke(!custom && choice==p ? p.accent:.white.opacity(0.09)))
+                    .overlay(RoundedRectangle(cornerRadius:10).stroke(!custom && choice==p ? p.accent.opacity(0.54):.white.opacity(0.045)))
                 }.buttonStyle(Bloom(color:p.accent)).accessibilityAddTraits(!custom && choice==p ? .isSelected:[])
             }
         }
@@ -199,7 +201,7 @@ struct TraceBorder: View {
     let second:Color
     var body: some View {
         RoundedRectangle(cornerRadius:radius,style:.continuous).strokeBorder(
-            LinearGradient(colors:[first.opacity(0.52),.white.opacity(0.09),second.opacity(0.40)],
+            LinearGradient(colors:[first.opacity(0.22),.white.opacity(0.045),second.opacity(0.16)],
                            startPoint:.topLeading,endPoint:.bottomTrailing),lineWidth:0.8)
             .allowsHitTesting(false)
     }

@@ -7,7 +7,7 @@ inline QStringList parts() {
     return {"Background","Accent","Highlight","Cinema","Strand A","Strand B","Bloom","Resting","Glass","Text","Icons","Sliders","Meters","Direct","Arena","Studio"};
 }
 inline QMap<QString,QString> themes() {
-    return {{"Arcveil","121827 63e8e3 b8a3ff ffba70"},{"Gruvbox","282828 fabd2f b8bb26 fe8019"},
+    return {{"Neon Drift","0b1026 52dfff ff58ae ffda62"},{"Arcveil","121827 63e8e3 b8a3ff ffba70"},{"Gruvbox","282828 fabd2f b8bb26 fe8019"},
       {"Catppuccin Mocha","1e1e2e cba6f7 89dceb f5c2e7"},{"Nord","2e3440 88c0d0 a3be8c ebcb8b"},
       {"Dracula","282a36 bd93f9 50fa7b ff79c6"},{"Tokyo Night","1a1b26 7aa2f7 9ece6a ff9e64"},
       {"Solarized Dark","002b36 2aa198 b58900 6c71c4"},{"Rosé Pine","191724 ebbcba c4a7e7 f6c177"}};
@@ -91,7 +91,7 @@ struct DNA:QWidget {
     void paintEvent(QPaintEvent*) override {QPainter p(this); drawDNA(p,rect(),*look,*signal,track);}
 };
 struct Fader:QSlider {
-    Look *look;
+    Look *look; Motion *audio=nullptr;
     Fader(Look *l,int value,int low=0,int high=100):QSlider(Qt::Horizontal),look(l) {
         setRange(low,high);setValue(value);setFixedHeight(24);setMinimumWidth(75);
     }
@@ -100,10 +100,14 @@ struct Fader:QSlider {
         double x=7+(width()-14.)*(value()-minimum())/(maximum()-minimum());
         auto c=look->c[11];
         p.setPen(QPen(QColor(255,255,255,38),2));p.drawLine(7,12,width()-7,12);
-        if(look->glow)for(int j=4;j>0;j--){
-            p.setPen(QPen(fade(c,.09),2+2*j,Qt::SolidLine,Qt::RoundCap));p.drawLine(QPointF(7,12),QPointF(x,12));
+        double beat=audio && look->meters && look->motion ? std::min(1.,audio->level*1.35):0.;
+        QLinearGradient fill(7,12,x,12);
+        fill.setColorAt(0,audio && c==look->c[1]?QColor("#3678ff"):c);
+        fill.setColorAt(1,c);
+        if(look->glow && x>7)for(int j=6;j>0;j--){
+            p.setPen(QPen(fade(c,.042+.105*beat),2+j*(1.3+beat),Qt::SolidLine,Qt::RoundCap));p.drawLine(QPointF(7,12),QPointF(x,12));
         }
-        p.setPen(QPen(c,2.1));p.drawLine(QPointF(7,12),QPointF(x,12));
+        p.setPen(QPen(fill,2.2));if(x>7)p.drawLine(QPointF(7,12),QPointF(x,12));
         p.setBrush(Qt::white);p.setPen(QPen(c,1));p.drawEllipse(QPointF(x,12),5.,5.);
     }
     void adjust(QMouseEvent *e){setValue(minimum()+qRound((maximum()-minimum())*std::clamp((e->x()-7.)/(width()-14),0.,1.)));}

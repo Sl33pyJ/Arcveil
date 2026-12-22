@@ -7,6 +7,8 @@ struct Fader: View {
     var step: Double = 0.01
     var percentage = true
     var fixedTint = false
+    var pulse:Double = 0
+    var volumeTrack = false
     private var thickness:Double { 2.25 }
     private var knob:Double { 10 }
     private var strength:Double { 1 }
@@ -24,14 +26,23 @@ struct Fader: View {
             let span = range.upperBound-range.lowerBound
             let x = length*min(1,max(0,(value-range.lowerBound)/span))
             let light = fixedTint ? tint:palette.overrides[.slider] == nil ? palette.accent:palette[.slider]
-            let start = fixedTint ? tint.opacity(0.65):palette.overrides[.slider] == nil ? palette.second:light.opacity(0.6)
-            let alpha = bloom ? strength*(hovering || dragging ? 0.92:0.68) : 0
+            let energy = min(1,max(0,pulse*1.35))
+            let blue = Color(red:0.21,green:0.47,blue:1)
+            let beam = volumeTrack ? palette.overrides[.meter] == nil ? light:palette[.meter] : light
+            let start = volumeTrack && palette.overrides[.slider] == nil ? blue : fixedTint ? tint.opacity(0.65):palette.overrides[.slider] == nil ? palette.second:light.opacity(0.6)
+            let alpha = bloom ? strength*(hovering || dragging ? 1:0.40+energy*0.60) : 0
             ZStack(alignment:.leading) {
                 Capsule().fill(.white.opacity(0.16)).frame(height:thickness)
                 Capsule().fill(LinearGradient(colors:[start,light],startPoint:.leading,endPoint:.trailing))
-                    .frame(width:x+knob/2,height:thickness)
+                    .frame(width:x == 0 ? 0:x+knob/2,height:thickness)
                     .shadow(color:light.opacity(min(1,alpha)),radius:2*spread)
-                    .shadow(color:light.opacity(min(1,alpha*0.68)),radius:5*spread)
+                    .shadow(color:beam.opacity(min(1,alpha*(0.6+energy))),radius:(4+energy*3)*spread)
+                    .overlay(alignment:.leading) {
+                        if bloom && volumeTrack && x > 0 {
+                            Capsule().fill(beam.opacity(energy*0.42)).frame(width:x+knob/2,height:thickness+energy*4).blur(radius:2.5)
+                        }
+                    }
+                    .animation(animate && !reduced ? .easeOut(duration:0.105):nil,value:energy)
                 Circle().fill(.white).frame(width:knob,height:knob)
                     .overlay(Circle().strokeBorder(light.opacity(0.65),lineWidth:1))
                     .scaleEffect(dragging && animate && !reduced ? 1.26:1)

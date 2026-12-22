@@ -28,6 +28,7 @@ struct Panel: View {
     @ObservedObject var mixer: Mixer
     @State var expanded: String?
     @State var settings = false
+    @ObservedObject private var releases = ReleaseCheck.shared
     @AppStorage("palette") var preset = Palette.arc
     @AppStorage("customInk") var customInk = ""
     @AppStorage("useCustomInk") var custom = false
@@ -38,7 +39,7 @@ struct Panel: View {
     @Environment(\.accessibilityReduceTransparency) var solid
     var ice: Color { palette.accent }
     var lilac: Color { palette.second }
-    var glassTint: Color { palette[.glass].opacity(0.09+strength*0.34) }
+    var glassTint: Color { palette[.glass].opacity(0.17+strength*0.32) }
     @AppStorage("compact") var compact = false
     @Environment(\.accessibilityReduceMotion) var reduced
     @AppStorage("bloom") var bloom = true
@@ -78,6 +79,9 @@ struct Panel: View {
                 }
                 IconAction(glyph:mixer.paused ? "play.fill":"pause.fill",label:mixer.paused ? "Resume mixing":"Release all audio to macOS",active:mixer.paused) {
                     mixer.togglePause()
+                }
+                if !settings && releases.available != nil {
+                    Button("Update") { page = 3; settings = true }.controlSize(.small)
                 }
                 IconAction(glyph:settings ? "chevron.backward":"gearshape.fill",label:settings ? "Close settings":"Settings",active:settings) {
                     withAnimation(motion == nil ? nil : .easeInOut(duration:0.36)) { settings.toggle() }
@@ -148,7 +152,7 @@ struct Panel: View {
             ZStack {
                 if solid { palette.base }
                 else {
-                    palette.base.opacity(0.50+0.50*strength)
+                    palette.base.opacity(0.61+0.39*strength)
                     RadialGradient(colors:[ice.opacity(0.17),.clear],center:.topLeading,startRadius:0,endRadius:220)
                     RadialGradient(colors:[lilac.opacity(0.16),.clear],center:.bottomTrailing,startRadius:0,endRadius:210)
                 }
@@ -159,7 +163,7 @@ struct Panel: View {
         .modifier(Glass(tint:glassTint,radius:22,enabled:!cards))
         .background { if cards && !solid && !mixer.preview { Backdrop() } }
         .clipShape(RoundedRectangle(cornerRadius:22,style:.continuous))
-        .overlay(RoundedRectangle(cornerRadius:22,style:.continuous).strokeBorder(LinearGradient(colors:[.white.opacity(0.38),.white.opacity(0.07),ice.opacity(0.22)],startPoint:.topLeading,endPoint:.bottomTrailing)))
+        .overlay(RoundedRectangle(cornerRadius:22,style:.continuous).strokeBorder(LinearGradient(colors:[.white.opacity(0.13),.white.opacity(0.025),ice.opacity(0.08)],startPoint:.topLeading,endPoint:.bottomTrailing)))
         .environment(\.showTip,$tip.animation(motion))
         .disabled(tip != nil)
         .accessibilityHidden(tip != nil)
@@ -175,7 +179,7 @@ struct Panel: View {
                         }
                         Text(tip.detail).font(.callout).fixedSize(horizontal:false,vertical:true)
                     }.padding(14).frame(width:324).background(palette.base,in:RoundedRectangle(cornerRadius:16))
-                    .overlay(RoundedRectangle(cornerRadius:16).stroke(ice.opacity(0.36)))
+                    .overlay(RoundedRectangle(cornerRadius:16).stroke(ice.opacity(0.13)))
                 }.transition(reveal)
             }
         }
@@ -220,29 +224,15 @@ struct Panel: View {
                     IconAction(glyph:m.mute ? "speaker.slash.fill":"speaker.wave.2",label:m.mute ? "Unmute \(app.name)":"Mute \(app.name)",active:m.mute) {
                         mixer.update(id) { $0.mute.toggle() }
                     }
-                    Fader(value:binding(id,\.volume),range:0...1,tint:tint).accessibilityLabel("Volume")
+                    MeterView(readout:mixer.readout) {
+                        Fader(value:binding(id,\.volume),range:0...1,tint:tint,
+                              pulse:meters && motion != nil && !m.mute ? Double(mixer.levels[id] ?? 0):0,volumeTrack:true)
+                            .accessibilityLabel("Volume")
+                    }
                     percentage(m.volume).font(.caption).frame(width:36)
-                    Info("App volume","Drag the slider to set volume. The helix below it shows how loud this app sounds right now. The speaker mutes it without changing your Mac’s volume. Open the sliders for listening modes.")
+                    Info("App volume","Drag the slider to set volume. The filled portion glows with this app’s audio. The speaker mutes it without changing your Mac’s volume. Open the sliders for listening modes.")
                     IconAction(glyph:"slider.horizontal.3",label:"Room settings",active:expanded==id) {
                         withAnimation(motion) { expanded = expanded==id ? nil:id }
-                    }
-                }
-                if meters {
-                    MeterView(readout:mixer.readout) {
-                        let amount = CGFloat(min(1,max(0,mixer.levels[id] ?? 0)))
-                        let meterColor = palette.overrides[.meter] == nil ? Color.white:palette[.meter]
-                        Helix(color:meterColor,secondary:meterColor,signal:mixer.sourceSignals[id] ?? StrandSignal(),
-                              glow:bloom,moves:motion != nil && !mixer.preview,track:true)
-                            .frame(height:16)
-                            .mask {
-                                GeometryReader { geo in
-                                    ZStack(alignment:.leading) {
-                                        Rectangle().opacity(0.14)
-                                        Rectangle().frame(width:geo.size.width*amount)
-                                    }
-                                    .animation(motion == nil ? nil : .linear(duration:0.065),value:amount)
-                                }
-                            }.allowsHitTesting(false)
                     }
                 }
                 if expanded==id {
@@ -276,7 +266,7 @@ struct Panel: View {
             }
         }.padding(compact ? 7:11)
         .modifier(Glass(tint:glassTint,radius:15,enabled:cards))
-        .overlay(alignment:.bottom) { if !cards { Divider() } }
+        .overlay(alignment:.bottom) { if !cards { Divider().opacity(0.42) } }
         .overlay {
             if expanded == id && linked || cards {
                 TraceBorder(radius:15,first:tint,second:ice).opacity(expanded == id ? 1:0.48)
@@ -296,7 +286,7 @@ struct Panel: View {
     }
     func pill(_ id:String) -> some View {
         Capsule().fill(LinearGradient(colors:[ice.opacity(0.20),lilac.opacity(0.13)],startPoint:.leading,endPoint:.trailing))
-            .overlay(Capsule().strokeBorder(ice.opacity(0.3),lineWidth:0.7))
+            .overlay(Capsule().strokeBorder(ice.opacity(0.14),lineWidth:0.7))
             .shadow(color:ice.opacity(bloom ? 0.22:0),radius:5)
             .matchedGeometryEffect(id:id,in:selection)
     }

@@ -104,7 +104,7 @@ struct MenuOptions: View {
                 SettingSwitch("Energy saver",$eco,"Limits the icon to 6 updates per second. Pulse and Helix normally run at up to 60, and Bars runs at 15. Audio quality stays the same.")
             }
             Divider()
-            SettingSwitch("Source level meters",$meters,"Show a separate DNA level meter below each app. Its bright section follows that app’s sound.")
+            SettingSwitch("Reactive volume glow",$meters,"Let each app’s sound brighten its filled volume track. Turn on Glow effects and Animations in Style.")
             Divider()
             Label("Quick controls",systemImage:"cursorarrow.click.2").font(.headline)
             Text("Right-click or Control-click Arcveil in the menu bar to open Settings, pause mixing, clear a solo or switch to compact mode.").font(.callout).fixedSize(horizontal:false,vertical:true)

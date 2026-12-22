@@ -17,6 +17,7 @@ import SwiftUI
         item.button?.toolTip = "Arcveil"
         item.button?.target = self
         item.button?.action = #selector(toggle)
+        ReleaseCheck.shared.start()
         mixer.start()
         if !UserDefaults.standard.bool(forKey:"welcomed") || CommandLine.arguments.contains("--show") {
             UserDefaults.standard.set(true,forKey:"welcomed")

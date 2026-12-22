@@ -3,3 +3,4 @@ kernels.h
 kernels.h.tmp
 *-test
 dist/
+__pycache__/

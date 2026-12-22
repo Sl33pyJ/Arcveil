@@ -8,7 +8,7 @@
 
 A per-app spatial audio mixer for Apple Silicon Macs and Linux desktops, made by **sl33py_builds**.
 
-[Download for Mac](https://github.com/Sl33pyJ/Arcveil/releases/tag/v0.2.0) · [Linux preview](https://github.com/Sl33pyJ/Arcveil/releases/tag/v0.6.0-linux.1) · [Report an issue](https://github.com/Sl33pyJ/Arcveil/issues) · [Support development](https://ko-fi.com/sl33pyt0ast)
+[Download for Mac](https://github.com/Sl33pyJ/Arcveil/releases/download/v0.7.0/Arcveil-0.7.0-arm64.zip) · [Linux preview](https://github.com/Sl33pyJ/Arcveil/releases/tag/v0.7.0) · [Report an issue](https://github.com/Sl33pyJ/Arcveil/issues) · [Support development](https://ko-fi.com/sl33pyt0ast)
 
 <img src="Art/Preview.png" width="390" alt="Arcveil mixer with Arena on a game and Studio on music">
 
@@ -18,23 +18,29 @@ A per-app spatial audio mixer for Apple Silicon Macs and Linux desktops, made by
 
 ## Linux preview
 
-[Download the x86-64 AppImage](https://github.com/Sl33pyJ/Arcveil/releases/download/v0.6.0-linux.1/Arcveil-x86_64.AppImage) · [Portable archive](https://github.com/Sl33pyJ/Arcveil/releases/download/v0.6.0-linux.1/Arcveil-x86_64.tar.gz) · [Setup, testing and limitations](linux/README.md)
+[Download the x86-64 AppImage](https://github.com/Sl33pyJ/Arcveil/releases/download/v0.7.0/Arcveil-x86_64.AppImage) · [Portable archive](https://github.com/Sl33pyJ/Arcveil/releases/download/v0.7.0/Arcveil-x86_64.tar.gz) · [Setup, testing and limitations](linux/README.md)
 
-Link apps independently on PipeWire with pipewire-pulse or PulseAudio. Choose Direct, Arena, Studio or Cinema per source. Watch the helix meters react to playback, solo a source, and customize the tray, colors and layout. The Linux preview targets modern glibc desktops. Use Desktop Mode on Bazzite.
+Link apps independently on PipeWire with pipewire-pulse or PulseAudio. Choose Direct, Arena, Studio or Cinema per source. Watch the filled volume tracks glow with playback, solo a source, and customize the tray, colors and layout. The Linux preview targets modern glibc desktops. Use Desktop Mode on Bazzite.
 
 <img src="Art/Linux.png" width="350" alt="Linux mixer with two test streams"> <img src="Art/LinuxSettings.png" width="350" alt="Linux theme and transparency controls">
 
+## Stay current
+
+Open **Settings → General → Updates**. Arcveil checks the latest stable GitHub release weekly while running. Choose manual, daily, weekly, every two weeks or every 30 days. Checks contact GitHub. Audio stays local. Select **Check now** to check immediately. When available, choose **Install update**, then quit and reopen. Installation requires a writable application location. Downloads are checked against GitHub’s SHA-256 asset digest. Older versions require a one-time manual download.
+
+<img src="Art/Updates.png" width="330" alt="Update settings on macOS">
+
 ## Choose your glass on macOS
 
-Open the gear to switch between Glass cards and Single surface, adjust menu transparency (right makes it clearer), or hide the output header in compact mode. Choose Arcveil, Gruvbox, Catppuccin Mocha, Nord, Dracula, Tokyo Night, Solarized Dark or Rosé Pine. Native Liquid Glass requires macOS 26 or newer. Earlier versions use a translucent material. macOS Reduce Transparency overrides the slider. Focus a slider and use the arrow keys for one-percent steps.
+Open the gear to switch between Glass cards and Single surface, adjust menu transparency (right makes it clearer), or hide the output header in compact mode. Choose Neon Drift, Arcveil, Gruvbox, Catppuccin Mocha, Nord, Dracula, Tokyo Night, Solarized Dark or Rosé Pine. Native Liquid Glass requires macOS 26 or newer. Earlier versions use a translucent material. macOS Reduce Transparency overrides the slider. Focus a slider and use the arrow keys for one-percent steps.
 
-<img src="Art/Appearance.png" width="350" alt="Catppuccin Mocha theme and single surface layout settings">
+<img src="Art/Appearance.png" width="350" alt="Neon Drift appearance settings">
 
-Each source has a thin volume slider and a separate white DNA meter below it. The slider sets volume. The meter responds only to that app’s sound. Hide the meter in **Menu → Source level meters**.
+Each source lights up its own volume slider as sound plays. The thumb stays at the volume you selected. The unfilled track stays dim. Toggle **Reactive volume glow** in Menu on Mac or Tray on Linux.
 
-In **Style → Custom**, choose an element and use RGB sliders or a six-digit hex value. You can customize 16 colors, including the two DNA strands, their bloom, slider fill, source meters and sound modes. Choosing a preset disables the overrides. Return to Custom and choose **Use custom** to reapply them.
+In **Style → Custom**, choose an element and use RGB sliders or a six-digit hex value. You can customize 16 colors, including the two DNA strands, their bloom, slider fill, reactive glow and sound modes. Choosing a preset disables the overrides. Return to Custom and choose **Use custom** to reapply them.
 
-In **Style**, toggle compact mode, glow and animation independently. **Audio** sets the mode, volume and room controls for newly linked apps. Existing mixes keep their own settings. **Menu** controls the menu bar icon and level meters. The coffee shortcut stays in the header. **General** includes login startup, the Show info buttons switch, keyboard help, release links and Quit.
+In **Style**, toggle compact mode, glow and animation independently. **Audio** sets the mode, volume and room controls for newly linked apps. Existing mixes keep their own settings. **Menu** controls the menu bar icon and volume glow. The coffee shortcut stays in the header. **General** includes login startup, the Show info buttons switch, keyboard help, release links and Quit.
 
 Right-click or Control-click the menu bar icon for the mixer, Settings, pause or resume, Clear Solo when active, compact mode and Quit. Pausing returns playback to macOS, so muted apps can become audible.
 
@@ -77,6 +83,9 @@ bash build.sh
 open build/Arcveil.app
 swiftc -O Sources/Space.swift Sources/Reflection.swift Sources/EarData.swift Tests/Signal.swift -o build/check
 build/check
+swiftc -target arm64-apple-macos15.0 $(ls Sources/*.swift | grep -v /main.swift) Tests/Release.swift -o build/release-test
+build/release-test 0.7.0
+python3 scripts/check-platforms.py
 ```
 
 ## Credits
