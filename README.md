@@ -1,10 +1,10 @@
-![Arcveil · Ember 0.11.0 · Per-app audio for macOS and Linux](Art/Ember.svg)
+![Arcveil · Ember 0.12.0 · Per-app audio for macOS and Linux](Art/Ember.svg)
 
 <p align="center">
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.11.0/Arcveil-0.11.0-arm64.zip"><b>Download for Mac</b></a>　·　
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.11.0/Arcveil-x86_64.AppImage"><b>Linux AppImage</b></a>　·　
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.11.0/Arcveil-x86_64.tar.gz">Portable Linux</a>　·　
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.11.0/SHA256SUMS">Checksums</a>
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.12.0/Arcveil-0.12.0-arm64.zip"><b>Download for Mac</b></a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.12.0/Arcveil-x86_64.AppImage"><b>Linux AppImage</b></a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.12.0/Arcveil-x86_64.tar.gz">Portable Linux</a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.12.0/SHA256SUMS">Checksums</a>
 </p>
 
 **Turn down a browser, bring a vocal forward, or listen to one app on its own.** Arcveil keeps a separate mix for each linked app in your menu bar or desktop tray. Audio stays on your computer. No subscription or account required.
@@ -14,7 +14,7 @@
 <td width="49%" align="center"><img src="Art/Ember.gif" width="370" alt="Ember mixer opening, adjusting the mix and revealing appearance settings through the iris transition"></td>
 <td valign="middle">
 
-### Inside Ember
+### A quieter way to control sound
 
 <img src="Art/EmberTray.gif" width="43" alt="Animated helix tray icon">
 
@@ -25,7 +25,7 @@ Each app lights up its own volume fill. The rest of the track stays quiet. The o
 Switch between the mixer and settings with an iris transition. Open a source to fine-tune its room sound.
 
 **Make it yours**<br>
-Browse 197 palettes, customize the colors and choose glass cards or a single surface. Adjust the tint, glow and motion independently.
+Browse 194 distinct palettes, customize the colors and choose glass cards or a single surface. Adjust the tint, glow and motion independently.
 
 **Travel light**<br>
 Use compact mode, lower the icon refresh rate or switch animation off.
@@ -36,13 +36,20 @@ Use compact mode, lower the icon refresh rate or switch animation off.
 </tr>
 </table>
 
-*The animation uses the macOS interface with simulated audio levels. Linux uses native Qt controls and desktop compositing.*
+*Demo rendered from the current public macOS UI with sample sources and audio levels. The iris sequence illustrates the app’s transition; it is not a frame-rate benchmark. Linux uses native Qt controls and desktop compositing.*
 
-## New in 0.11.0
+<p align="center"><a href="https://ko-fi.com/sl33pyt0ast"><img src="Art/Coffee.svg" width="480" alt="Fuel the next wave · Support sl33py_builds on Ko-fi · Buy me a coffee"></a></p>
 
-- **Discrete multichannel input** with reversible speaker-layout preparation on macOS and eight-channel sinks on Linux.
-- **Physical output controls** above the app mixer, including hardware volume where supported.
-- **One-click source hiding** beside each link button. Hidden apps keep their mix.
+## New in 0.12.0
+
+- **Safe comparison and recovery** — bypass spatial processing without changing volume or routing; reconnect while keeping your mix.
+- **Saved tunings** — save Studio and Room sounds, with a portable validated library shared between Mac and Linux.
+- **Per-app outputs** — send each linked app to its own headphones, speakers or other playback device.
+- **Persistent pins** — failed routes, idle apps and disconnected outputs keep their pins. Available outputs reconnect automatically.
+- **Quieter mixer** — pinned apps stay above a collapsed Other apps list. Unlinked rows use just names and controls.
+- **Headphone routing fixes** — planar/mono output buffers, empty callbacks and aggregate clock conversion are handled without automatically unpinning the source.
+- **Clean device list** — internal Core Audio aggregates are hidden, with a short explanation in Outputs info.
+
 
 **Measured headphone rendering, independent tuning and a rotating surround test.** The new shared core adapts Recall’s open-source renderer.
 
@@ -61,11 +68,24 @@ On macOS, Apple Music and Spotify use Automation. YouTube and YouTube Music work
 
 **Microphone levels differ by platform.** macOS device gain affects every app sharing that microphone. Independent per-app microphone gain requires a virtual input driver, which this release does not provide. Unsupported device gain controls are shown as unavailable. Arcveil does not record microphone audio.
 
-[Controls and compatibility guide →](docs/controls.md)
+[Controls and compatibility guide →](docs/controls.md) · [Support and recovery](docs/support.md) · [Contributing](CONTRIBUTING.md)
+
+## Sound that stays yours
+
+<table>
+<tr><td width="50%"><img src="Art/Spatial.png" alt="Per-source listening modes and headphone controls"></td><td width="50%"><img src="Art/AudioStatus.png" alt="Local audio status with reconnect and copy report controls"></td></tr>
+<tr><td><b>Shape one source.</b> Studio and Room tunings stay independent from your other apps.</td><td><b>Recover without rebuilding your mix.</b> Reconnect routes while keeping pins, volumes and outputs.</td></tr>
+</table>
+
+<details>
+<summary><b>Save and share a sound tuning</b></summary>
+<p align="center"><img src="Art/SavedTunings.png" width="390" alt="Saved tuning library with portable copy and paste controls"></p>
+Sound only. Applying a tuning leaves volume, mute and output choices unchanged.
+</details>
 
 ## Theme library
 
-Browse all 197 palettes in one collapsible library in Style settings. Search by name and preview the colors before selecting. The library stays open while you try colors. Collapse it when finished to leave only the selected name visible. Both dark and light palettes update text, sliders, glow and controls together.
+Browse 194 distinct palettes in one collapsible library in Style settings. Filter **All / Dark / Light**, search by name and preview the colors before selecting. The library stays open while you try colors. Collapse it when finished to leave only the selected name visible. Both dark and light palettes update text, sliders, glow and controls together.
 
 <p align="center">
 <img src="Art/ThemeLibrary.png" width="38%" alt="Searchable theme library in a dark palette">

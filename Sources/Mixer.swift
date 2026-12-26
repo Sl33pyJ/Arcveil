@@ -20,6 +20,11 @@ struct MeterView<Content:View>:View {
     @Published var solo: String?
     @Published var warning = ""
     @Published var output = ""
+    @Published var devices=[PlaybackDevice]()
+    @Published var routeStatus=[String:String]()
+    @Published var focusedSource:String?
+    private var retryAfter=[String:Date]()
+    private var failures=[String:Int]()
     private(set) var signal = StrandSignal()
     private(set) var sourceSignals = [String:StrandSignal]()
     private var samples = [String:(block:Int, time:Double)]()
@@ -59,6 +64,9 @@ struct MeterView<Content:View>:View {
         get { readout.values }
         set { readout.values = newValue }
     }
+    @Published var spatialBypass=UserDefaults.standard.bool(forKey:"spatialBypass") {
+        didSet {if !testing && !preview {UserDefaults.standard.set(spatialBypass,forKey:"spatialBypass")};sync()}
+    }
     @Published var paused = false
     private var routes = [String:Route]()
     private let audioQueue = DispatchQueue(label:"Arcveil.routeSetup",qos:.userInitiated)
@@ -71,7 +79,8 @@ struct MeterView<Content:View>:View {
     private func connect(_ item:Source) {
         let id = item.id
         guard opening[id] == nil else { return }
-        let request = UUID(), outputID = device, hz = rate, initial = mix(id)
+        guard let destination=destination(id) else {routeStatus[id]="Connect selected output";return}
+        let request = UUID(), outputID = destination.id, hz = Hardware.read(destination.id,kAudioDevicePropertyNominalSampleRate,0.0), initial = mix(id).processing(bypass:spatialBypass)
         let silent = solo != nil && solo != id
         opening[id] = request
         audioQueue.async { [weak self] in
@@ -84,23 +93,51 @@ struct MeterView<Content:View>:View {
                 }
                 self.opening.removeValue(forKey:id)
                 guard !self.paused, self.selected.contains(id),
-                      self.apps.first(where: { $0.id == id })?.processes == item.processes else {
+                      self.apps.first(where: { $0.id == id })?.processes == item.processes,
+                      self.destination(id)?.id==outputID,self.mix(id).inputDevice==initial.inputDevice,self.mix(id).sideFirst==initial.sideFirst else {
                     if case let .success(route) = result { self.retire(route) }
                     return
                 }
                 switch result {
-                case .success(let route): self.routes[id] = route
+                case .success(let route): self.routes[id] = route;self.routeStatus.removeValue(forKey:id);self.retryAfter.removeValue(forKey:id);self.failures.removeValue(forKey:id)
                 case .failure(let error):
-                    self.selected.remove(id)
-                    self.blocked.insert(id)
-                    self.warning = error.localizedDescription
-                    if self.solo == id { self.solo = nil }
+                    self.failed(id,error.localizedDescription)
                 }
                 self.sync()
                 self.onRefresh?()
             }
         }
     }
+    func destination(_ id:String)->PlaybackDevice? {
+        if let uid=mix(id).outputDevice{return devices.first{$0.uid==uid && !$0.virtual}}
+        return devices.first{$0.id==Outputs.playback(devices) && !$0.virtual}
+    }
+    func failed(_ id:String,_ message:String){
+        routeStatus[id]=message
+        failures[id,default:0]+=1
+        retryAfter[id]=Date().addingTimeInterval(min(30,Double(failures[id,default:1]*3)))
+    }
+    func reconnect(){
+        let savedSolo=solo
+        shutdown();solo=savedSolo;retryAfter.removeAll();failures.removeAll();routeStatus.removeAll()
+        refresh()
+    }
+    func audioReport()->String {
+        var lines=["Arcveil audio status", "System: macOS " + ProcessInfo.processInfo.operatingSystemVersionString,
+                   "Mixing: " + (paused ? "paused":"running"),"Spatial bypass: " + (spatialBypass ? "on":"off")]
+        for app in pinnedSources {
+            let m=mix(app.id)
+            let state=routes[app.id].map { "\($0.inputChannels) channels · output \(Int($0.outputRate)) Hz" } ?? "not connected"
+            lines.append("\(app.name): \(m.scene.name) · \(state) · \(routeStatus[app.id] ?? "ready")")
+        }
+        return lines.joined(separator:"\n")
+    }
+    func retry(_ id:String){retryAfter.removeValue(forKey:id);failures.removeValue(forKey:id);routeStatus.removeValue(forKey:id);refresh()}
+    var pinnedSources:[Source]{apps.filter{selected.contains($0.id)}.sorted{a,b in
+        if (a.id==focusedSource) != (b.id==focusedSource){return a.id==focusedSource}
+        if a.processes.isEmpty != b.processes.isEmpty{return !a.processes.isEmpty}
+        return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+    }}
     func channelStatus(_ id:String)->String {
         guard let route=routes[id] else{return "Waiting for source audio on the selected input"}
         let mask=route.engine.channelActivity.load(ordering:.relaxed)
@@ -117,13 +154,16 @@ struct MeterView<Content:View>:View {
     private var missing = [String:Date]()
     var preview = false
     var testing = false
-    private var blocked = Set<String>()
+    var discover:()->[Source] = {Hardware.sources()}
+    var outputInventory:()->[PlaybackDevice] = Outputs.devices
+    private var sourceNames=UserDefaults.standard.dictionary(forKey:"sourceNames") as? [String:String] ?? [:]
     private var saved = Set(UserDefaults.standard.stringArray(forKey:"connections") ?? [])
     func engine(_ id: String) -> Space? { routes[id]?.engine }
     func remember() {
         UserDefaults.standard.set(Array(saved.filter { !$0.hasPrefix("pid.") }),forKey:"connections")
     }
     init() {
+        selected=saved
         if let data = UserDefaults.standard.data(forKey:"mixes"),
            let saved = try? JSONDecoder().decode([String:Mix].self,from:data) { mixes = saved }
     }
@@ -156,10 +196,15 @@ struct MeterView<Content:View>:View {
     }
     func mix(_ id: String) -> Mix { mixes[id] ?? defaults }
     func update(_ id: String, _ change: (inout Mix)->Void) {
-        var m = mix(id)
+        let previous=mix(id)
+        var m = previous
         change(&m)
         mixes[id] = m
         if !preview && !testing { UserDefaults.standard.set(try? JSONEncoder().encode(mixes),forKey:"mixes") }
+        if previous.outputDevice != m.outputDevice || previous.inputDevice != m.inputDevice || previous.sideFirst != m.sideFirst {
+            opening.removeValue(forKey:id);retire(routes.removeValue(forKey:id));retryAfter.removeValue(forKey:id);routeStatus.removeValue(forKey:id)
+            focusedSource=id;refresh()
+        }
         sync()
     }
     func toggleSolo(_ id: String?) {
@@ -173,17 +218,21 @@ struct MeterView<Content:View>:View {
     }
     func sync() {
         for (id,route) in routes {
-            route.engine.updateSpatial(mix(id))
-            route.engine.controls.store(mix(id).packed(silent:solo != nil && solo != id),ordering:.relaxed)
+            route.engine.updateSpatial(mix(id).processing(bypass:spatialBypass))
+            route.engine.controls.store(mix(id).processing(bypass:spatialBypass).packed(silent:solo != nil && solo != id),ordering:.relaxed)
         }
     }
     func toggle(_ id: String) {
         warning = ""
-        blocked.remove(id)
+        retryAfter.removeValue(forKey:id);routeStatus.removeValue(forKey:id)
         if selected.contains(id) {
             selected.remove(id); saved.remove(id)
             if solo == id { solo = nil }
-        } else { selected.insert(id); saved.insert(id) }
+        } else { selected.insert(id); saved.insert(id);focusedSource=id }
+        if selected.contains(id),let app=apps.first(where:{$0.id==id}) {
+            sourceNames[id]=app.name
+            if !testing && !preview {UserDefaults.standard.set(sourceNames,forKey:"sourceNames")}
+        }
         if selected.contains(id), mixes[id] == nil { update(id) { _ in } }
         if !testing && !preview { remember() }
         refresh()
@@ -201,31 +250,33 @@ struct MeterView<Content:View>:View {
     func refresh() {
         guard !preview else { return }
         defer { onRefresh?() }
-        let current = Outputs.playback()
+        let inventory=outputInventory()
+        if devices != inventory {devices=inventory}
+        let current = Outputs.playback(devices)
         let frequency = Hardware.read(current,kAudioDevicePropertyNominalSampleRate,0.0)
         if current != device || frequency != rate {
-            shutdown()
             device = current; rate = frequency
             output = Hardware.string(current,kAudioObjectPropertyName)
         }
-        let active = Hardware.sources()
+        let active = discover()
         for app in active {
             missing.removeValue(forKey:app.id)
-            if !testing && saved.contains(app.id) && !blocked.contains(app.id) && !selected.contains(app.id) {
+            if !testing && saved.contains(app.id) && !selected.contains(app.id) {
                 selected.insert(app.id)
             }
         }
         var visible = active
         for app in apps where !active.contains(where:{$0.id == app.id}) && selected.contains(app.id) {
-            let since = missing[app.id] ?? Date()
-            missing[app.id] = since
-            if Date().timeIntervalSince(since)<3 { visible.append(app) }
-            else { selected.remove(app.id); missing.removeValue(forKey:app.id) }
+            visible.append(Source(id:app.id,name:app.name,processes:[],icon:app.icon))
+        }
+        for id in selected where !visible.contains(where:{$0.id==id}) {
+            let url=NSWorkspace.shared.urlForApplication(withBundleIdentifier:id)
+            visible.append(Source(id:id,name:sourceNames[id] ?? url?.deletingPathExtension().lastPathComponent ?? id,processes:[],icon:url.map{NSWorkspace.shared.icon(forFile:$0.path)}))
         }
         if apps.map(\.name) != visible.map(\.name) || apps.map(\.id) != visible.map(\.id) || apps.map(\.processes) != visible.map(\.processes) { apps = visible }
         if paused || selected.isEmpty { if !routes.isEmpty || !opening.isEmpty { shutdown() }; return }
         if NSWorkspace.shared.runningApplications.contains(where: { $0.localizedName == "Soundfield" || $0.localizedName == "ViPER4Mac" }) {
-            shutdown(); blocked.formUnion(selected); selected.removeAll()
+            shutdown()
             warning = "Quit the other audio mixer before connecting a source."
             return
         }
@@ -237,28 +288,37 @@ struct MeterView<Content:View>:View {
         }
         for item in visible where selected.contains(item.id) {
             // An open app can be linked and configured before it owns an audio stream.
-            guard !item.processes.isEmpty else { continue }
+            guard !item.processes.isEmpty else {routeStatus[item.id]="Waiting for app audio";continue}
             let id = item.id
+            guard let target=destination(id) else {retire(routes.removeValue(forKey:id));routeStatus[id]="Connect selected output";continue}
+            let targetRate=Hardware.read(target.id,kAudioDevicePropertyNominalSampleRate,0.0)
+            if let route=routes[id],route.outputDevice != target.id || route.outputRate != targetRate {retire(routes.removeValue(forKey:id));retryAfter.removeValue(forKey:id)}
+            if let input=mix(id).inputDevice,!Hardware.usesOutput(item,uid:input) {
+                opening.removeValue(forKey:id);retire(routes.removeValue(forKey:id))
+                routeStatus[id]="Choose the 7.1 input in this app"
+                continue
+            }
+            if let deadline=retryAfter[id],deadline>Date(){continue}
             if mixes[id] == nil { update(id) { _ in } }
             do {
                 if let route = routes[id] {
-                    if route.engine.incompatible.load(ordering:.relaxed) ||
-                        (Date().timeIntervalSince(route.start)>3 && route.stalled()) {
-                        throw RouteError(message:"No compatible input stream. Check source output, audio recording permission and the 7.1 input device.")
+                    if route.engine.incompatible.load(ordering:.relaxed) {
+                        throw RouteError(message:"Output format changed. Reconnecting…")
                     }
+                    if route.stalled(){routeStatus[id]=mix(id).inputDevice == nil ? "Waiting for audio":"Choose the 7.1 input in this app"}
+                    else if target.channels==1 {routeStatus[id]="Mono output · use stereo for surround"}
+                    else {routeStatus.removeValue(forKey:id)}
                 } else if testing {
-                    routes[id] = try Route(item,device:device,rate:rate,mix:mix(id),silent:solo != nil && solo != id,testing:testing)
+                    routes[id] = try Route(item,device:target.id,rate:targetRate,mix:mix(id).processing(bypass:spatialBypass),silent:solo != nil && solo != id,testing:testing)
                 } else { connect(item) }
             } catch {
                 levels.removeValue(forKey:id)
                 sourceSignals.removeValue(forKey:id)
                 samples.removeValue(forKey:id)
                 retire(routes.removeValue(forKey:id))
-                selected.remove(id); blocked.insert(id)
-                warning = error.localizedDescription
+                failed(id,error.localizedDescription)
             }
         }
-        if let solo, routes[solo] == nil && opening[solo] == nil { self.solo = nil }
         sync()
     }
 }

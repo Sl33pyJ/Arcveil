@@ -1,0 +1,34 @@
+name: Verify
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Native build and regression checks
+        run: bash scripts/test-macos.sh
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build dependencies
+        run: sudo apt-get update && sudo apt-get install -y qtbase5-dev libpulse-dev pulseaudio-utils pulseaudio pipewire pipewire-pulse wireplumber xvfb python3-dbus python3-gi
+      - name: Shared platform checks
+        run: python3 scripts/check-platforms.py
+      - name: Native build, DSP and tuning validation
+        run: make -C linux arcveil test tuning-test multichannel-test
+      - name: Isolated routing on PulseAudio and PipeWire
+        working-directory: linux
+        run: |
+          bash tests/session.sh python3 tests/routing.py ./route-test --eight
+          SERVER=pulse bash tests/session.sh python3 tests/routing.py ./route-test --eight
+          QT_QPA_PLATFORM=offscreen bash tests/session.sh ./utility-test --prepared
+      - name: Mixer controls in an isolated desktop session
+        working-directory: linux
+        run: bash tests/session.sh python3 tests/routing.py xvfb-run -a /usr/bin/python3 tests/utilities.py --ui
+      - name: Update client validation
+        run: python3 linux/tests/update_test.py --fixtures

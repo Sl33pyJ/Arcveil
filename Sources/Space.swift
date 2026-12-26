@@ -20,9 +20,11 @@ struct Mix: Codable, Equatable {
     var mute = false
     var tuning:SpatialTune?
     var inputDevice:String?
+    var outputDevice:String?
     var sideFirst:Bool?
     var spatialTune:SpatialTune { tuning?.normalized ?? (mode==3 ? .room:.fitted) }
     var scene: Scene { Scene(rawValue: mode) ?? .direct }
+    func processing(bypass:Bool)->Mix { var copy=self; if bypass && copy.mode>=2 {copy.mode=0}; return copy }
     func packed(silent: Bool) -> UInt64 {
         func q(_ x: Double) -> UInt64 { UInt64((max(0,min(1.5,x))*1000).rounded()) }
         return UInt64(scene.rawValue) | q(silent || mute ? 0 : volume)<<4 | q(depth)<<16 | q(width)<<28
@@ -47,6 +49,7 @@ final class Space: @unchecked Sendable {
     let head:HeadRenderer
     private let smooth:Float
     private var gain:Float,blend:Float
+    private var wasSpatial=false, drainFrames=0
     init(rate: Double, mix: Mix, silent: Bool = false) {
         sampleRate = Float(rate)
         let start = mix.packed(silent: silent)
@@ -64,6 +67,8 @@ final class Space: @unchecked Sendable {
         let spatial = mode >= 2
         let level = Float((word>>4)&4095)/1000
         let target:Float=spatial && head.ready ? 1:0
+        if wasSpatial && !spatial {drainFrames=Int(sampleRate*2)}
+        wasSpatial=spatial
         var maxPeak: Float = 0
         var activity:UInt32=0
         for i in 0..<count {
@@ -81,6 +86,7 @@ final class Space: @unchecked Sendable {
                 let rendered=surround ? head.multichannel(input+channels*i,sideFirst:sideFirst):head.frame(l,r)
                 a += (rendered.0-a)*blend;b += (rendered.1-b)*blend
             }
+            if blend==0 && drainFrames>0 {head.drain();drainFrames-=1}
             a *= gain; b *= gain
             let magnitude = max(abs(a),abs(b))
             // Linked peak protection avoids shifting the stereo image. Smooth recovery

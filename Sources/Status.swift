@@ -143,6 +143,9 @@ struct LevelTrail {
         add("Settings…","gearshape",#selector(settings),",")
         menu.addItem(.separator())
         add(mixer.paused ? "Resume Mixing":"Pause Mixing",mixer.paused ? "play":"pause",#selector(pause))
+        add("Bypass Spatial Processing","waveform",#selector(bypass))
+        menu.items.last?.state=mixer.spatialBypass ? .on:.off
+        add("Reconnect Audio","arrow.clockwise",#selector(reconnect))
         if mixer.solo != nil { add("Clear Solo","headphones",#selector(clearSolo)) }
         add("Compact Mixer","rectangle.grid.1x2",#selector(compact))
         menu.items.last?.state = UserDefaults.standard.bool(forKey:"compact") ? .on:.off
@@ -152,6 +155,8 @@ struct LevelTrail {
     }
     @objc private func showMixer() { open(false) }
     @objc private func settings() { open(true) }
+    @objc private func bypass(){mixer.spatialBypass.toggle()}
+    @objc private func reconnect(){mixer.reconnect()}
     @objc private func pause() { mixer.togglePause() }
     @objc private func clearSolo() { mixer.toggleSolo(nil) }
     @objc private func compact() {

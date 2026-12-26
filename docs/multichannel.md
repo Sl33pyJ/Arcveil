@@ -4,10 +4,10 @@ Arcveil receives separate front, center, LFE, rear and side channels and applies
 
 ## macOS
 
-1. Install BlackHole 16ch or use a compatible virtual device with one interleaved Float32 stream of at least eight channels. Set it and the physical playback device to 48 kHz in Audio MIDI Setup. Mismatched rates are rejected.
+1. Install BlackHole 16ch or use a compatible virtual device with one interleaved Float32 stream of at least eight channels. 48 kHz is a useful starting point. Core Audio handles input/output clock conversion; Arcveil renders at the aggregate’s actual rate. A 48 kHz input to a 44.1 kHz output was tested.
 2. Link the source, open its sound drawer and enable **Discrete 7.1 input**. Arcveil prepares eight speaker labels on the virtual device and marks its extra channels unused. The prior layout is saved locally. **Restore device layout** reverses this change.
-3. Choose that virtual device in the source app’s output settings. Select 7.1 speaker output, then restart its playback/audio engine if necessary. **Use system-wide** changes the Mac default output to the virtual device. All apps then need a linked route to become audible. **Restore speakers / headphones** returns the system default to the selected physical output. If Arcveil changed the system output, pausing or quitting also restores a physical output. Apps explicitly pinned to a virtual device still need their own output setting changed.
-4. Choose the real playback device in the output rows at the top. Do not select a loopback device as the binaural destination. A DAC without software volume uses its physical knob.
+3. Choose that virtual device in the source app’s output settings. Select 7.1 speaker output, then restart its playback/audio engine if necessary. **Use system-wide** changes the Mac default output to the virtual device. All apps then need a linked route to become audible. **Restore default output** returns the system default to the selected physical output. If Arcveil changed the system output, pausing or quitting also restores a physical output. Apps explicitly pinned to a virtual device still need their own output setting changed.
+4. Choose a default playback device at the top, or use the output menu on an individual pinned app. Do not select a loopback device as the binaural destination. A DAC without software volume uses its physical knob.
 5. Select Studio or Room. Watch the live channel activity under the input controls. Windows/WAV order is FL, FR, C, LFE, rear L/R, side L/R. Choose Side surrounds first only when the source uses that order.
 
 For Recall, disable its headphone-surround renderer and the game’s headphone/Atmos renderer when supplying discrete speakers to Arcveil. Recall’s Wine driver recognizes surround speaker labels. Select the virtual output and 7.1 speaker mode, then restart the game’s audio engine. If Recall already renders surround to stereo, keep Arcveil on Native with discrete input off instead. Stacking the two HRTF renderers damages cues.
@@ -49,3 +49,9 @@ Generate a fresh long fixture to avoid an already-open player reusing a cached s
 ```sh
 python3 Tests/make71.py
 ```
+
+## Pins and waiting sources
+
+Pins represent your selection, not the current health of an audio route. An idle app, a missing virtual input or an unplugged output remains pinned. When an app has not yet selected the required 7.1 input device, Arcveil waits without muting its original output. A short status explains what is missing. Arcveil retries recoverable routes and reconnects when the saved device returns. A 7.1 input still needs the source app to send audio to the virtual device; selecting headphones in Arcveil chooses the processed output and does not change the source app’s own output setting.
+
+Core Audio may expose a default-device aggregate when it combines or routes devices. That aggregate is not another pair of headphones. Arcveil hides aggregate and virtual helpers from normal playback choices. Mono Bluetooth headset modes can play audio but cannot preserve binaural stereo cues; use a stereo output for surround.

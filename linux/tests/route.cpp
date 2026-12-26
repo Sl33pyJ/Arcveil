@@ -7,7 +7,7 @@ int main(int argc,char **argv) {
     auto s=scan();
     assert(s.valid && s.apps.size()==2);
     Route a,b;
-    AppAudio first,second;for(auto a:s.apps){if(a.name=="First")first=a;if(a.name=="Second")second=a;}
+    AppAudio first,second;for(auto a:s.apps){if(a.name=="Browser")first=a;if(a.name=="Music")second=a;}
     assert(!first.key.isEmpty() && !second.key.isEmpty());
     assert(a.start(first,s.output,Mix{0,1,.5,1}));
     Mix secondMix{2,1,.6,1};secondMix.discrete=argc==2 && !strcmp(argv[1],"--eight");

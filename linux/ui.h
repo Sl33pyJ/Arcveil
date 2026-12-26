@@ -23,6 +23,17 @@ inline QMap<QString,QString> themes() {
       {"Dracula","282a36 bd93f9 50fa7b ff79c6"},{"Tokyo Night","1a1b26 7aa2f7 9ece6a ff9e64"},
       {"Solarized Dark","002b36 2aa198 b58900 6c71c4"},{"Rosé Pine","191724 ebbcba c4a7e7 f6c177"}};
 }
+inline QJsonArray uniqueImportedThemes(){
+    QSet<QString> names,colors;for(auto name:themes().keys())names.insert(name.toLower().replace('_',' '));
+    QJsonArray result;for(auto value:monkeyThemes()){
+        auto t=value.toObject();auto name=t["name"].toString().toLower().replace('_',' ');QStringList fields;
+        for(auto key:{"bg","main","caret","sub","text","error"})fields<<t[key].toString().toLower();
+        auto signature=fields.join(',');
+        if(names.contains(name) || colors.contains(signature))continue;
+        names.insert(name);colors.insert(signature);result.append(t);
+    }return result;
+}
+inline bool lightTheme(QColor c){return c.red()*.2126+c.green()*.7152+c.blue()*.0722>140;}
 struct Look {
     QColor c[16];
     bool glow=true,motion=true,compact=false,cards=true,meters=true,help=true;

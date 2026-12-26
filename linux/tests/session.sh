@@ -19,7 +19,7 @@ else
 fi
 for n in {1..50}; do pactl info >/dev/null 2>&1 && break; sleep .2; done
 pactl info | grep "Server Name"
-pactl load-module module-null-sink sink_name=TestOutput channels=2 rate=48000
+pactl load-module module-null-sink sink_name=TestOutput sink_properties=device.description=Speakers channels=2 rate=48000
 sleep .5
 pactl set-default-sink TestOutput
 "$@"

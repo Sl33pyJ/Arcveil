@@ -29,5 +29,10 @@ int main() {
         b.process(l,r,Mix{1,1,.9f,.7f});
         assert(l==.2f && r==.3f);
     }
+    Room resumed;float x=.5f,y=0;resumed.process(x,y,film);
+    for(int i=0;i<153600;i++){x=y=0;resumed.process(x,y,flat);}
+    float oldTail=0;for(int i=0;i<25600;i++){x=y=0;resumed.process(x,y,film);oldTail=std::max(oldTail,std::max(std::abs(x),std::abs(y)));}
+    assert(oldTail<.00001f);
+    puts("PASS bounded stale room drain");
     puts("PASS independent stereo, room tail, protection, Direct reset, Native");
 }

@@ -16,11 +16,11 @@ def play(p,hz,channels):
         while True: p.stdin.write(buf)
     except BrokenPipeError: pass
 channels=[2,8 if '--eight' in sys.argv else 2]
-players=[source('First',channels[0]),source('Second',channels[1])]
+players=[source('Browser',channels[0]),source('Music',channels[1])]
 try:
     for p,hz,n in zip(players,[440,880],channels):
         threading.Thread(target=play,args=(p,hz,n),daemon=True).start()
     time.sleep(1)
-    sp.run(sys.argv[1:] or ['./route-test'],check=True,timeout=45)
+    sp.run(sys.argv[1:] or ['./route-test'],check=True,timeout=150 if "--ui" in sys.argv else 45)
 finally:
     for p in players: p.terminate(); p.wait()

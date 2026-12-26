@@ -40,7 +40,7 @@ swiftc -O Sources/Space.swift Sources/Reflection.swift Sources/EarData.swift Sou
 build/check
 for test in Fit WindowCheck Release; do
   swiftc -target arm64-apple-macos15.0 $(ls Sources/*.swift | grep -v /main.swift) Tests/$test.swift -o build/$test
-  build/$test 0.11.0
+  build/$test 0.12.0
 done
 python3 scripts/check-platforms.py
 ```
@@ -54,3 +54,7 @@ The Linux tests use a virtual output. Physical devices, native Wayland and Bazzi
 The eight-channel 48 kHz benchmark measured **10.90 ms** for Studio and **10.85 ms** for Room per second of input on the Apple M4 Pro. This is optimized offline processing, with one warm-up and five timed passes of 128-frame blocks. Initialization, capture, output, scheduling and interface drawing are excluded. It is not a measurement of listening latency or whole-app CPU usage.
 
 Reproduce with `Tests/MultichannelBenchmark.swift` and the same DSP source list above. Live native routing preserved eight isolated input channels through a BlackHole 16-channel process tap. An IINA fixture also delivered all eight channels. On isolated Linux sound servers, eight-channel output checks passed with PipeWire and PulseAudio. A rear-only eight-channel source remained audible while an independent stereo source was muted. Physical IEM listening and actual game output remain separate checks.
+
+## Routing regressions in 0.12.0
+
+The route-retention check covers missing input and a disappearing source without losing pins. The output-isolation check uses two actual Core Audio destinations, one an isolated virtual test output. Switching one leaves the other renderer intact; simulated device disappearance and return retain both selections and reconnect them. Buffer-layout tests cover interleaved processing, separate mono left/right buffers, mono folding and transient empty callbacks. A live 48 kHz surround input to a 44.1 kHz output retained all eight isolated channels through aggregate clock conversion. This does not substitute for testing a particular USB/Bluetooth headset while physically connected.

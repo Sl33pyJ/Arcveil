@@ -96,6 +96,10 @@ final class HeadRenderer:@unchecked Sendable {
         backend.process?(context,channels,8,pair,1)
         return (pair[0],pair[1])
     }
+    @inline(__always) func drain(){
+        for c in 0..<8 {channels[c]=0}
+        backend.process?(context,channels,8,pair,1)
+    }
     @inline(__always) func downmix(_ input:UnsafePointer<Float>,sideFirst:Bool)->(Float,Float){
         func clean(_ i:Int)->Float {input[i].isFinite ? max(-8,min(8,input[i])):0}
         return ((clean(0)+0.7071*(clean(2)+clean(4)+clean(6))+0.5*clean(3))*0.33,

@@ -3,7 +3,8 @@ import CoreAudio
 
 struct PlaybackDevice:Identifiable,Equatable {
     let id:UInt32,name:String,uid:String,channels:Int,volume:Double,elements:[UInt32]
-    var virtual:Bool { uid.contains("BlackHole") || name.hasPrefix("Arcveil") || name.contains("Streaming") || name.contains("Teams") || uid.hasPrefix("~:") }
+    var transport:UInt32=0
+    var virtual:Bool { transport==kAudioDeviceTransportTypeAggregate || transport==kAudioDeviceTransportTypeVirtual || name.hasPrefix("CADefaultDevice") || uid.contains("BlackHole") || name.hasPrefix("Arcveil") || uid.hasPrefix("SteamStreaming") || uid=="MSLoopbackDriverDevice_UID" || uid.hasPrefix("~:") }
 }
 enum Outputs {
     static func devices()->[PlaybackDevice] {
@@ -27,7 +28,7 @@ enum Outputs {
                     elements.append(UInt32(e));levels.append(v);if e==0{break}
                 }
             }
-            return PlaybackDevice(id:id,name:name,uid:Hardware.string(id,kAudioDevicePropertyDeviceUID),channels:channels,volume:levels.isEmpty ? 0:Double(levels.reduce(0,+)/Float(levels.count)),elements:elements)
+            return PlaybackDevice(id:id,name:name,uid:Hardware.string(id,kAudioDevicePropertyDeviceUID),channels:channels,volume:levels.isEmpty ? 0:Double(levels.reduce(0,+)/Float(levels.count)),elements:elements,transport:Hardware.read(id,kAudioDevicePropertyTransportType,UInt32(0)))
         }.sorted{$0.name<$1.name}
     }
     static func configure71(_ d:PlaybackDevice)->Bool {
@@ -59,6 +60,7 @@ enum Outputs {
         let devices=devices ?? self.devices(),uid=UserDefaults.standard.string(forKey:"playbackOutputUID") ?? ""
         return devices.first{$0.uid==uid && !$0.virtual}?.id ?? devices.first{$0.id==Hardware.device && !$0.virtual}?.id ?? devices.first{!$0.virtual}?.id ?? Hardware.device
     }
+    static func isSurroundInput(_ d:PlaybackDevice)->Bool {d.virtual && d.channels>=8 && d.transport != kAudioDeviceTransportTypeAggregate}
     static func useSystemInput(_ d:PlaybackDevice)->Bool {
         guard d.virtual,d.channels>=8 else{return false}
         let before=Hardware.string(Hardware.device,kAudioDevicePropertyDeviceUID)
@@ -82,7 +84,7 @@ enum Outputs {
     static func choose(_ d:PlaybackDevice)->Bool {
         guard !d.virtual else{return false}
         // Keep a multichannel system endpoint intact while switching the binaural destination.
-        if !devices().contains(where:{$0.id==Hardware.device && $0.virtual}) {
+        if !devices().contains(where:{$0.id==Hardware.device && isSurroundInput($0)}) {
             var key=AudioObjectPropertyAddress(mSelector:kAudioHardwarePropertyDefaultOutputDevice,mScope:kAudioObjectPropertyScopeGlobal,mElement:0),id=d.id
             guard AudioObjectSetPropertyData(Hardware.system,&key,0,nil,4,&id)==0 else{return false}
         }

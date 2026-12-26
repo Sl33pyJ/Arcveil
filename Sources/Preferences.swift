@@ -75,6 +75,9 @@ extension Panel {
 
     var audioOptions: some View {
         Group {
+            SettingSwitch("Bypass spatial processing",$mixer.spatialBypass,"Compare the original signal while keeping each app’s volume, mute and output. Your saved sound settings stay unchanged.")
+            AudioStatus(mixer:mixer)
+            Divider()
             utilityOptions
             Divider()
             Label(mixer.output.isEmpty ? "System default" : mixer.output,systemImage:"hifispeaker.2")
@@ -101,6 +104,7 @@ extension Panel {
             }
             Text(mixer.defaults.scene.hint).font(.caption).foregroundStyle(ice)
             adjust("Volume",$mixer.defaults.volume,0...1)
+            SavedTunings(mix:$mixer.defaults)
             if mixer.defaults.mode >= 2 {
                 SurroundTuner(tune:Binding(get:{mixer.defaults.spatialTune},set:{mixer.defaults.tuning=$0}))
             }
@@ -133,7 +137,7 @@ struct GeneralOptions: View {
             Text("Use Tab to focus a slider and ← or → to fine-tune by 1%. Press Esc to dismiss the mixer.")
                 .font(.callout).foregroundStyle(.secondary)
             Divider()
-            Label("Arcveil 0.11.0",systemImage:"waveform").font(.headline)
+            Label("Arcveil 0.12.0",systemImage:"waveform").font(.headline)
             Text("Made by sl33py_builds · GPLv3").font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("GitHub") { NSWorkspace.shared.open(URL(string:"https://github.com/Sl33pyJ/Arcveil")!) }.buttonStyle(Bloom(color:tint)).foregroundStyle(tint)

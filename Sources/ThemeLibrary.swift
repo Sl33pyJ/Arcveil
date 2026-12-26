@@ -21,21 +21,31 @@ struct ThemeEntry:Identifiable {
     let builtin:Palette?
     let imported:MonkeyPalette?
     var ink:Ink { builtin.map{Ink($0)} ?? Ink(.ember,imported?.code ?? "") }
-    static let all:[ThemeEntry] = Palette.allCases.map { ThemeEntry(id:"native:"+$0.rawValue,name:$0.rawValue,builtin:$0,imported:nil) }
+    static let all:[ThemeEntry] = {
+        let entries = Palette.allCases.map { ThemeEntry(id:"native:"+$0.rawValue,name:$0.rawValue,builtin:$0,imported:nil) }
         + MonkeyPalette.all.map { ThemeEntry(id:$0.name,name:$0.name.replacingOccurrences(of:"_",with:" "),builtin:nil,imported:$0) }
+        var names=Set<String>(),colors=Set<String>()
+        return entries.filter { item in
+            let name=item.name.lowercased().replacingOccurrences(of:"_",with:" ")
+            let signature=Part.allCases.map{String(item.ink.rgb($0))}.joined(separator:",")
+            guard !names.contains(name),!colors.contains(signature) else{return false}
+            names.insert(name);colors.insert(signature);return true
+        }
+    }()
 }
 struct ThemeLibrary:View {
     @Binding var preset:Palette
     @Binding var code:String
     @Binding var custom:Bool
     @AppStorage("monkeyTheme") var chosen = ""
-    @State private var open = false
+    @State var open = false
+    @State private var category=0
     @State private var query = ""
     @Environment(\.ink) var palette
     @Environment(\.arcMotion) var animate
     @Environment(\.accessibilityReduceMotion) var reduced
     var matches:[ThemeEntry] {
-        ThemeEntry.all.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+        ThemeEntry.all.filter { (category==0 || $0.ink.isLight == (category==2)) && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)) }
     }
     var selectedName:String {
         custom ? (chosen.isEmpty ? "Custom":chosen.replacingOccurrences(of:"_",with:" ")):preset.rawValue
@@ -64,9 +74,11 @@ struct ThemeLibrary:View {
             if open {
                 HStack {
                     Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Search 197 themes",text:$query).textFieldStyle(.plain)
+                    TextField("Search \(ThemeEntry.all.count) themes",text:$query).textFieldStyle(.plain)
                     if !query.isEmpty { Button { query="" } label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain) }
                 }.padding(9).background(palette[.text].opacity(0.055),in:Capsule())
+                Picker("Theme brightness",selection:$category){Text("All").tag(0);Text("Dark").tag(1);Text("Light").tag(2)}.pickerStyle(.segmented)
+                Text("\(matches.count) themes").font(.caption2).foregroundStyle(.secondary)
                 ScrollView {
                     LazyVGrid(columns:[GridItem(.flexible()),GridItem(.flexible())],spacing:5) {
                         ForEach(matches) { item in

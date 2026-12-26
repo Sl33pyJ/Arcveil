@@ -1,6 +1,7 @@
 #include "ui.h"
 #include "controls.h"
 #include "surround.h"
+#include "tunings.h"
 #include <csignal>
 #include <sys/prctl.h>
 
@@ -12,7 +13,9 @@ const QStringList tips={"Original stereo with mixer gain","Preserve existing bin
 struct State {
     Mix mix;
     Motion motion;
-    bool link=false,mute=false,expanded=false;
+    bool link=false,mute=false,expanded=false,routing=false;
+    QString output,status;
+    qint64 retryAt=0;
     Route *route=nullptr;
 };
 class Mixer:public QWidget {
@@ -23,7 +26,9 @@ class Mixer:public QWidget {
     Utilities utility;
     QFutureWatcher<Utilities> utilityWatcher;
     QTimer utilityTimer;
-    bool inputs=false,commandBusy=false,otherInputs=false,themeLibraryOpen=false;
+    bool inputs=false,commandBusy=false,otherInputs=false,themeLibraryOpen=false,otherApps=false,idleApps=false;
+    QString focusedSource;
+    int themeCategory=0;
     QString utilityError;
     QMap<QString,QStringList> queuedInputs;
     bool utilityDirty=false;
@@ -127,6 +132,9 @@ class Mixer:public QWidget {
         if(values.size()==29){m.customized=true;for(int i=0;i<29;i++)m.tuning[i]=values[i].toFloat();}
         return m;
     }
+    void savedTuningsUI(QVBoxLayout *box,QString id);
+    QSet<QString> tuningLibraries;
+    QString tuningMessage;
     void tuningUI(QVBoxLayout *box,QString id);
     QString updateText="Check GitHub for stable releases",available;
     bool installed=false;
@@ -167,11 +175,13 @@ class Mixer:public QWidget {
     Mix effective(QString id) {
         auto &a=states[id];
         Mix m=a.mix;
+        if(prefs.value("spatialBypass",false).toBool() && m.mode>=2)m.mode=0;
         if(a.mute || (!solo.isEmpty() && id!=solo))m.volume=0;
         return m;
     }
     void apply(QString id) {
         auto &a=states[id]; auto k=key(id);
+        prefs.setValue(k+"output",a.output);
         prefs.setValue(k+"mode",a.mix.mode);prefs.setValue(k+"volume",a.mix.volume);
         prefs.setValue(k+"width",a.mix.width);prefs.setValue(k+"depth",a.mix.depth);
         prefs.setValue(k+"discrete",a.mix.discrete);prefs.setValue(k+"sideFirst",a.mix.sideFirst);
@@ -185,13 +195,13 @@ class Mixer:public QWidget {
         auto &a=states[id];
         if(a.route){a.route->release(s);delete a.route;a.route=nullptr;}
         a.motion={};
-        if(solo==id){solo.clear();mixAll();}
     }
     void releaseAll() {
         auto s=scan();
         for(auto id:states.keys())release(id,s);
         solo.clear(); total={};
     }
+    QString target(QString id,const Snapshot &s)const{return states[id].output.isEmpty()?s.output:states[id].output;}
     void sync(const Snapshot &s) {
         if(closing)return;
         if(!s.valid) {
@@ -201,40 +211,54 @@ class Mixer:public QWidget {
         }
         bool redraw=current.apps.keys()!=s.apps.keys() || current.label!=s.label || current.outputs!=s.outputs;
         auto old=warning;
+        auto previous=current;
         current=s;warning.clear();
+        for(auto id:states.keys())if(states[id].link && !current.apps.contains(id) && previous.apps.contains(id)){
+            auto cached=previous.apps[id];cached.inputs.clear();cached.nativeChannels=0;current.apps[id]=cached;
+        }
         for(auto id:states.keys()){
             if(!s.apps.contains(id))blocked.remove(id);
             auto &a=states[id];
-            if(a.route && (pause || !a.link || !s.apps.contains(id) || a.route->output!=s.output || a.route->channels!=(a.mix.discrete?8:2))){
+            if(a.route && (pause || !a.link || !s.apps.contains(id) || a.route->output!=target(id,s) || a.route->channels!=(a.mix.discrete?8:2))){
                 release(id,s);redraw=true;
             }
         }
-        for(auto id:s.apps.keys()){
-            auto app=s.apps[id];
+        for(auto id:current.apps.keys()){
+            auto app=current.apps[id];
             if(!states.contains(id)){
                 auto &a=states[id];
+                a.output=prefs.value(key(id)+"output").toString();
                 a.mix=load(id);a.link=prefs.value(key(id)+"link",false).toBool();
                 a.mute=prefs.value(key(id)+"mute",false).toBool();
             }
             auto &a=states[id];
-            if(pause || !a.link || blocked.contains(id) || (app.inputs.isEmpty() && !a.route))continue;
+            if(pause || !a.link || (app.inputs.isEmpty() && !a.route))continue;
+            if(blocked.contains(id) && QDateTime::currentMSecsSinceEpoch()<a.retryAt)continue;
+            blocked.remove(id);
+            auto destination=target(id,s);bool present=false;
+            for(auto entry:s.outputs)if(entry.toObject()["name"].toString()==destination)present=true;
+            if(!present){release(id,s);a.status="Connect selected output";continue;}
             bool ok;
             if(!a.route){
                 a.route=new Route;
-                ok=a.route->start(app,s.output,effective(id));
+                ok=a.route->start(app,destination,effective(id));
                 redraw=true;
             }else{
                 ok=a.route->worker.state()==QProcess::Running && a.route->last.elapsed()<6000 && a.route->attach(app);
             }
             if(!ok){
-                release(id,scan());blocked.insert(id);redraw=true;
-            }
+                release(id,scan());blocked.insert(id);a.status="Retrying output…";a.retryAt=QDateTime::currentMSecsSinceEpoch()+5000;redraw=true;
+            }else a.status.clear();
         }
-        if(!blocked.isEmpty())warning="Route failed. Check output and click Retry.";
         if(redraw || warning!=old)rebuild();
     }
     void poll() {
         if(!watcher.isRunning() && !closing)watcher.setFuture(QtConcurrent::run(scan));
+    }
+    void reconnect(){
+        auto savedSolo=solo;stopPreview();releaseAll();solo=savedSolo;blocked.clear();
+        for(auto id:states.keys()){states[id].retryAt=0;states[id].status.clear();}
+        rebuild();poll();
     }
     void togglePause() {
         pause=!pause;
@@ -243,10 +267,10 @@ class Mixer:public QWidget {
     }
     void link(QString id) {
         auto &a=states[id];
-        if(blocked.remove(id))a.link=true;
-        else a.link=!a.link;
+        blocked.remove(id);a.link=!a.link;
+        focusedSource=id;
         drawerChanged=true;if(a.link) a.expanded=true;
-        else release(id,scan());
+        else {release(id,scan());if(solo==id){solo.clear();mixAll();}}
         apply(id);rebuild();poll();
     }
     void frame() {
@@ -307,12 +331,12 @@ class Mixer:public QWidget {
         }
         connect(f,&QSlider::valueChanged,this,[=](int n){l->setText(QString::number(n)+"%");update(n);});
     }
-    void source(QVBoxLayout *box,QString id);
+    void source(QVBoxLayout *box,QString id,bool idle=false);
     void option(QVBoxLayout *box,QString name,QString k,bool fallback,QString hint){
         auto h=row(box);label(h,name,13,true);info(h,hint);h->addStretch();
         auto b=new Switch(look.c[1]);b->setAccessibleName(name);
         b->setChecked(prefs.value(k,fallback).toBool());h->addWidget(b);
-        connect(b,&QCheckBox::toggled,this,[this,k](bool v){prefs.setValue(k,v);rebuild();});
+        connect(b,&QCheckBox::toggled,this,[this,k](bool v){prefs.setValue(k,v);if(k=="spatialBypass")mixAll();rebuild();});
     }
     void options(QVBoxLayout *box);
     void render();
@@ -331,8 +355,15 @@ public:
         closing=true;stopPreview();preview.waitForFinished(1000);tick.stop();refresh.stop();utilityTimer.stop();utilityWatcher.waitForFinished();watcher.waitForFinished();releaseAll();prefs.sync();
     }
 };
-void Mixer::source(QVBoxLayout *box,QString id){
+void Mixer::source(QVBoxLayout *box,QString id,bool idle){
     auto &a=states[id];auto app=current.apps[id];
+    if(!a.link || idle){
+        auto h=row(box);label(h,fontMetrics().elidedText(app.name,Qt::ElideRight,260),12);h->addStretch();
+        if(idle)button(h,modes[a.mix.mode],"Open source controls",[this,id]{focusedSource=id;states[id].expanded=true;rebuild();});
+        button(h,a.link?"−":"+",a.link?"Release stream":"Link this app",[this,id]{link(id);});
+        button(h,"◌","Hide source",[this,id]{hideSource(id,true);})->setFixedWidth(27);
+        return;
+    }
     auto card=new QFrame;card->setObjectName("card");
     auto v=new QVBoxLayout(card);v->setContentsMargins(11,look.compact?5:10,11,look.compact?5:10);v->setSpacing(5);
     auto h=row(v);
@@ -345,10 +376,24 @@ void Mixer::source(QVBoxLayout *box,QString id){
         button(h,modes[a.mix.mode],tips[a.mix.mode],[this,id]{drawerChanged=true;states[id].expanded=!states[id].expanded;rebuild();},a.expanded);
         button(h,"S","Solo among linked apps",[this,id]{solo=solo==id?QString():id;mixAll();rebuild();},solo==id);
     }
-    button(h,blocked.contains(id)?"Retry":a.link?"−":"+",
+    button(h,"↳","Choose output for "+app.name,[this,id]{states[id].routing=!states[id].routing;rebuild();},a.routing)->setFixedWidth(28);
+    button(h,a.link?"−":"+",
         a.link?"Release stream":"Link this app",[this,id]{link(id);});
     button(h,"◌","Hide source",[this,id]{hideSource(id,true);})->setFixedWidth(27);
     if(a.link){
+        if(a.routing){
+        auto outputRow=row(v);auto picker=new QComboBox;picker->setAccessibleName("Output for "+app.name);
+        picker->addItem("Default output",QString());
+        for(auto entry:current.outputs){auto device=entry.toObject();picker->addItem(device["description"].toString(),device["name"].toString());}
+        int selected=picker->findData(a.output);
+        if(selected<0){picker->addItem("Output disconnected",a.output);selected=picker->count()-1;}
+        picker->setCurrentIndex(selected);outputRow->addWidget(picker,1);
+        if(!a.status.isEmpty()){label(outputRow,a.status,10);button(outputRow,"↻","Retry output",[this,id]{blocked.remove(id);states[id].retryAt=0;poll();});}
+        connect(picker,qOverload<int>(&QComboBox::activated),this,[this,id,picker](int n){
+            states[id].output=picker->itemData(n).toString();states[id].status.clear();states[id].routing=false;blocked.remove(id);focusedSource=id;apply(id);poll();rebuild();
+        });
+        }
+        if(!a.routing && !a.status.isEmpty())label(v,a.status,10);
         auto line=row(v);
         button(line,a.mute?"Muted":"Mute","Toggle mute",[this,id]{states[id].mute=!states[id].mute;apply(id);rebuild();},a.mute);
         slider(line,qRound(a.mix.volume*100),0,100,"Volume",[this,id](int n){states[id].mix.volume=n*.01f;apply(id);},&a.motion);
@@ -484,7 +529,43 @@ void Mixer::playerUI(QVBoxLayout *box){
 }
 
 
+void Mixer::savedTuningsUI(QVBoxLayout *box,QString id){
+    button(box,tuningLibraries.contains(id)?"⌄ Saved tunings":"› Saved tunings","Save and share sound only; volume and routing stay unchanged",[this,id]{if(tuningLibraries.contains(id))tuningLibraries.remove(id);else tuningLibraries.insert(id);rebuild();});
+    if(!tuningLibraries.contains(id))return;
+    QJsonArray library;decodeTunings(prefs.value("soundTunings").toByteArray(),library);
+    auto r=row(box);auto name=new QLineEdit;name->setPlaceholderText("Tuning name");name->setMaxLength(48);r->addWidget(name,1);
+    button(r,"Save","Matching names replace the saved tuning",[this,id,name,library]()mutable{
+        auto m=id=="__defaults__"?loadDefaults():states[id].mix;
+        QJsonArray values;for(float x:m.profile())values.append(x);
+        QJsonObject item{{"name",name->text().trimmed()},{"mode",m.mode},{"values",values}};
+        if(!validTuning(item)){tuningMessage="Choose Studio or Room and a tuning name.";rebuild();return;}
+        int found=-1;for(int i=0;i<library.size();i++)if(library[i].toObject()["name"].toString().compare(item["name"].toString(),Qt::CaseInsensitive)==0)found=i;
+        if(found>=0)library.replace(found,item);else if(library.size()<64)library.append(item);else{tuningMessage="Library limit: 64 tunings";rebuild();return;}
+        prefs.setValue("soundTunings",encodeTunings(library));tuningMessage="Saved";rebuild();
+    });
+    for(auto entry:library){auto item=entry.toObject();auto line=row(box);
+        button(line,item["name"].toString(),"Apply sound without changing volume, mute or routing",[this,id,item]{
+            auto values=item["values"].toArray();QVariantList data;for(auto v:values)data<<v.toDouble();
+            if(id=="__defaults__"){prefs.setValue("defaults/mode",item["mode"].toInt());prefs.setValue("defaults/tuning",data);}
+            else{auto &m=states[id].mix;m.mode=item["mode"].toInt();m.customized=true;for(int i=0;i<29;i++)m.tuning[i]=values[i].toDouble();apply(id);}
+            tuningMessage="Applied · volume and routing unchanged";rebuild();
+        });
+        line->addStretch();button(line,"×","Delete saved tuning",[this,item,library]()mutable{for(int i=0;i<library.size();i++)if(library[i]==item){library.removeAt(i);break;}prefs.setValue("soundTunings",encodeTunings(library));rebuild();});
+    }
+    auto share=row(box);
+    button(share,"Copy library","Copy portable tuning JSON",[this,library]{QApplication::clipboard()->setText(QString::fromUtf8(encodeTunings(library)));tuningMessage="Library copied";rebuild();});
+    button(share,"Paste library","Import without replacing existing names",[this,library]()mutable{
+        QJsonArray incoming;auto data=QApplication::clipboard()->text().toUtf8();
+        if(!decodeTunings(data,incoming)){tuningMessage="Not a valid Arcveil tuning library. Nothing changed.";rebuild();return;}
+        QSet<QString> names;for(auto item:library)names.insert(item.toObject()["name"].toString().toLower());
+        int added=0;for(auto item:incoming)if(!names.contains(item.toObject()["name"].toString().toLower())){library.append(item);added++;}
+        if(library.size()>64){tuningMessage="Library limit: 64 tunings. Nothing changed.";rebuild();return;}
+        prefs.setValue("soundTunings",encodeTunings(library));tuningMessage=QString("Imported %1 tunings · existing names kept").arg(added);rebuild();
+    });
+    if(!tuningMessage.isEmpty())label(box,tuningMessage,11)->setWordWrap(true);
+}
 void Mixer::tuningUI(QVBoxLayout *box,QString id){
+    savedTuningsUI(box,id);
     auto mix=id=="__defaults__"?loadDefaults():states[id].mix;
     auto values=mix.profile();
     auto header=row(box);label(header,"Headphone room",13,true);
@@ -549,16 +630,19 @@ void Mixer::options(QVBoxLayout *box){
         button(library,"Theme library · "+currentTheme+(themeLibraryOpen?"  ⌃":"  ⌄"),"Open theme library",[this]{themeLibraryOpen=!themeLibraryOpen;rebuild();});
         if(themeLibraryOpen){
         auto themesBox=new QComboBox;themesBox->setEditable(true);themesBox->setInsertPolicy(QComboBox::NoInsert);themesBox->setMaxVisibleItems(12);
-        themesBox->setToolTip("Search 197 themes");
+        auto brightness=row(box);
+        QStringList groups={"All","Dark","Light"};for(int i=0;i<groups.size();i++)button(brightness,groups[i],"Browse "+groups[i]+" themes",[this,i]{themeCategory=i;rebuild();},themeCategory==i);
+        themesBox->setToolTip("Search themes");
         const QStringList nativeOrder={"Neon Drift","Arcveil","Gruvbox","Catppuccin Mocha","Nord","Dracula","Tokyo Night","Solarized Dark","Rosé Pine","Ember"};
         for(auto name:nativeOrder){
             auto c=themes()[name].split(' ');
+            if(themeCategory && lightTheme(QColor("#"+c[0]))!=(themeCategory==2))continue;
             QPixmap image(24,16);image.fill(QColor("#"+c[0]));
             QPainter p(&image);p.setBrush(QColor("#"+c[1]));p.setPen(Qt::NoPen);p.drawEllipse(8,3,10,10);p.end();
             themesBox->addItem(QIcon(image),name,"native:"+name);
         }
-        for(auto value:monkeyThemes()){
-            auto t=value.toObject();QPixmap image(24,16);image.fill(QColor(t["bg"].toString()));
+        for(auto value:uniqueImportedThemes()){
+            auto t=value.toObject();if(themeCategory && lightTheme(QColor(t["bg"].toString()))!=(themeCategory==2))continue;QPixmap image(24,16);image.fill(QColor(t["bg"].toString()));
             QPainter p(&image);p.setBrush(QColor(t["main"].toString()));p.setPen(Qt::NoPen);p.drawEllipse(8,3,10,10);p.end();
             auto name=t["name"].toString();auto display=name;display.replace('_',' ');
             themesBox->addItem(QIcon(image),display,name);
@@ -604,12 +688,20 @@ void Mixer::options(QVBoxLayout *box){
         option(box,"Glow effects","glow",true,"Add bloom around active strands and sliders.");
         option(box,"Animations","motion",true,"Turn off rotation and live tray motion.");
     } else if(tab==1){
+        option(box,"Bypass spatial processing","spatialBypass",false,"Compare the original signal while keeping volume, mute and output. Saved sound settings stay unchanged.");
+        auto status=row(box);
+        button(status,"Reconnect audio","Rebuild audio routes while keeping your mix",[this]{reconnect();});
+        button(status,"Copy audio report","Copy local status without audio, song titles or device identifiers",[this]{
+            QStringList lines={"Arcveil audio status","System: Linux","Mixing: "+QString(pause?"paused":"running"),"Spatial bypass: "+QString(prefs.value("spatialBypass",false).toBool()?"on":"off")};
+            for(auto id:states.keys())if(states[id].link)lines<<current.apps[id].name+": "+modes[states[id].mix.mode]+" · "+(states[id].route?QString(states[id].mix.discrete?"8":"2")+" channels · 48000 Hz":"not connected");
+            QApplication::clipboard()->setText(lines.join("\n"));
+        });
         utilitiesUI(box);
         label(box,"New source defaults",15,true);
         label(box,"Existing apps keep their own settings.");
         choice("Listening mode","defaults/mode",modes,0);
         auto defaults=loadDefaults();
-        if(defaults.mode>=2)tuningUI(box,"__defaults__");
+        if(defaults.mode>=2)tuningUI(box,"__defaults__");else savedTuningsUI(box,"__defaults__");
         label(box,"Native preserves binaural positioning already supplied by an app. Studio and Room render a stereo source as a pair of virtual speakers.",11)->setWordWrap(true);
     } else if(tab==2){
         choice("Tray icon","icon",{"Static","Pulse","Helix","Bars"},1);
@@ -636,7 +728,7 @@ void Mixer::options(QVBoxLayout *box){
             }
             if(!ok){login->setChecked(!on);QMessageBox::warning(this,"Arcveil","Could not change startup. Check the install path and permissions.");}
         });
-        label(box,"Arcveil   ·   0.11.0",16,true);
+        label(box,"Arcveil   ·   0.12.0",16,true);
         choice("Check for updates","frequency",{"Manually","Daily","Weekly","Every two weeks","Monthly"},2);
         label(box,updateText)->setWordWrap(true);
         if(!installed && updater.state()==QProcess::NotRunning){
@@ -728,8 +820,24 @@ void Mixer::render(){
             label(box,"Play a song or video",15,true);
             label(box,"Active playback streams will appear here.");
         }
-        if(!inputs && prefs.value("showOutputSources",true).toBool())for(auto id:current.apps.keys())
-            if(!prefs.value("hiddenSources").toStringList().contains(id))source(box,id);
+        if(!inputs && prefs.value("showOutputSources",true).toBool()){
+            QStringList pinned,others,idle;auto hidden=prefs.value("hiddenSources").toStringList();
+            for(auto id:current.apps.keys())if(!hidden.contains(id)){if(states[id].link)pinned<<id;else others<<id;}
+            std::sort(pinned.begin(),pinned.end(),[this](QString a,QString b){
+                if((a==focusedSource)!=(b==focusedSource))return a==focusedSource;
+                if(current.apps[a].inputs.isEmpty()!=current.apps[b].inputs.isEmpty())return !current.apps[a].inputs.isEmpty();
+                return current.apps[a].name.localeAwareCompare(current.apps[b].name)<0;
+            });
+            for(auto id:pinned){if(current.apps[id].inputs.isEmpty() && id!=focusedSource)idle<<id;else source(box,id);}
+            if(!idle.isEmpty()){
+                button(box,QString("Idle apps · %1 %2").arg(idle.size()).arg(idleApps?"▴":"▾"),"Show idle apps",[this]{idleApps=!idleApps;rebuild();});
+                if(idleApps)for(auto id:idle)source(box,id,true);
+            }
+            if(!others.isEmpty()){
+                button(box,QString("Other apps · %1 %2").arg(others.size()).arg(otherApps?"▴":"▾"),"Show other apps",[this]{otherApps=!otherApps;rebuild();});
+                if(otherApps)for(auto id:others)source(box,id);
+            }
+        }
     }
     box->addStretch();
     setStyleSheet(QString(R"(
@@ -791,6 +899,10 @@ Mixer::Mixer() {
     menu.addAction("Mixer",this,[open]{open(false);});
     menu.addAction("Settings",this,[open]{open(true);});
     menu.addAction("Pause / resume",this,[this]{togglePause();});
+    auto bypass=menu.addAction("Bypass spatial processing");bypass->setCheckable(true);bypass->setChecked(prefs.value("spatialBypass",false).toBool());
+    connect(&menu,&QMenu::aboutToShow,this,[this,bypass]{bypass->setChecked(prefs.value("spatialBypass",false).toBool());});
+    connect(bypass,&QAction::triggered,this,[this](bool on){prefs.setValue("spatialBypass",on);mixAll();rebuild();});
+    menu.addAction("Reconnect audio",this,[this]{reconnect();});
     menu.addAction("Clear solo",this,[this]{solo.clear();mixAll();rebuild();});
     menu.addAction("Compact mixer",this,[this]{prefs.setValue("compact",!look.compact);rebuild();});
     menu.addAction("Quit",qApp,&QApplication::quit);

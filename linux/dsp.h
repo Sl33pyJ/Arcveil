@@ -24,7 +24,8 @@ struct Mix {
 class Room {
     void *head=nullptr;
     Mix prior;
-    bool configured=false;
+    bool configured=false,wasSpatial=false;
+    int drainFrames=0;
     float gain,blend=0,limit=1;
     static constexpr float smooth=.002600779f;
     static void ease(float &v,float target){
@@ -58,10 +59,13 @@ public:
             r=(canonical[1]+.7071f*(canonical[2]+canonical[5]+canonical[7])+.5f*canonical[3])*.33f;
         }
         bool wet=m.mode>=2;
+        if(wasSpatial && !wet)drainFrames=96000;
+        wasSpatial=wet;
         if(wet)prepare(m);
         ease(gain,m.volume);
         ease(blend,wet && av_spatial_ready(head)?1:0);
         if(blend>0){float out[2];if(channels==8)av_spatial_process(head,canonical,8,out,1);else av_spatial_stereo(head,l,r,out);l+=(out[0]-l)*blend;r+=(out[1]-r)*blend;}
+        if(blend==0 && drainFrames>0){float zero[8]={0},out[2];av_spatial_process(head,zero,8,out,1);--drainFrames;}
         l*=gain;r*=gain;
         float cap=wet?.96f:1,peak=std::max(std::abs(l),std::abs(r));
         float required=peak>cap?cap/peak:1;

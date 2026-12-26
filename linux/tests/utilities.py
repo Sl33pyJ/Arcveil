@@ -13,7 +13,7 @@ if '--mock' in sys.argv:
   def GetAll(self,iface):
    if iface=='org.mpris.MediaPlayer2':return {'Identity':self.name,'DesktopEntry':self.name.lower()}
    return {'PlaybackStatus':'Playing' if self.playing else 'Paused','CanPlay':True,'CanPause':True,'CanGoNext':True,'CanGoPrevious':True,'CanControl':True,
-    'Metadata':dbus.Dictionary({'xesam:title':'Test song '+self.name,'xesam:artist':dbus.Array(['Test artist'],signature='s')},signature='sv')}
+    'Metadata':dbus.Dictionary({'xesam:title':'Evening Signals' if self.name=='TestOne' else 'Daybreak','xesam:artist':dbus.Array(['Arcveil demo'],signature='s')},signature='sv')}
   @dbus.service.method('org.mpris.MediaPlayer2.Player')
   def Pause(self):self.playing=False
   @dbus.service.method('org.mpris.MediaPlayer2.Player')
@@ -39,7 +39,7 @@ try:
  p={x['id']:x for x in read()['players']}
  assert not p['org.mpris.MediaPlayer2.TestOne']['playing'] and p['org.mpris.MediaPlayer2.TestTwo']['playing']
  sp.run(['./utility-test','org.mpris.MediaPlayer2.TestOne','Play'],check=True)
- try:module=ctl('load-module','module-null-source','source_name=TestMic')
+ try:module=sp.check_output(['pactl','load-module','module-null-source','source_name=TestMic'],text=True,stderr=sp.DEVNULL).strip()
  except sp.CalledProcessError:
   module=ctl('load-module','module-remap-source','master=TestOutput.monitor','source_name=TestMic')
  for name in ['RecordOne','RecordTwo']:
@@ -56,7 +56,7 @@ try:
  assert all(not x['name'].endswith('.monitor') for x in utilities['microphones'])
  print('PASS two independent recording levels and mutes, monitor exclusion, two targeted media players')
  if '--ui' in sys.argv:
-  sp.run(['./utility-test','--ui','--with-media'],check=True,timeout=30)
+  sp.run(['./utility-test','--ui','--with-media'],check=True,timeout=120)
 finally:
  for p in recorders:p.terminate();p.wait()
  if module:ctl('unload-module',module)

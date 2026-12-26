@@ -1,0 +1,29 @@
+name: Bug report
+description: Report an audio, routing, update or interface problem
+title: "[Bug] "
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Arcveil version and operating system
+      placeholder: "0.12.0, macOS 15 / Fedora 43, PipeWire"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: What happened and how can we reproduce it?
+      description: Include expected behavior, listening mode and whether the problem follows one source or every app.
+    validations:
+      required: true
+  - type: textarea
+    id: device
+    attributes:
+      label: Audio setup
+      description: Device model, USB/Bluetooth/built-in, stereo or discrete 7.1. Do not include serial numbers.
+  - type: textarea
+    id: report
+    attributes:
+      label: Optional audio status
+      description: In Settings → Audio, use Copy report. Review the text before posting; remove anything private. Do not attach recordings or private logs unless requested.
+      render: text

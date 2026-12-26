@@ -46,6 +46,9 @@ final class MixerWindow: NSPanel {
     }
     private var monitor: Any?
     private var local: Any?
+    private var trackingMenus=0
+    @objc private func menuBegan(_ note:Notification){trackingMenus+=1}
+    @objc private func menuEnded(_ note:Notification){trackingMenus=max(0,trackingMenus-1)}
     private var content: NSHostingView<AnyView>?
     private let mixer: Mixer
     private let budget = PanelBudget()
@@ -53,6 +56,8 @@ final class MixerWindow: NSPanel {
         self.mixer = mixer
         super.init(contentRect: NSRect(x:0,y:0,width:390,height:220),
                    styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+        NotificationCenter.default.addObserver(self,selector:#selector(menuBegan(_:)),name:NSMenu.didBeginTrackingNotification,object:nil)
+        NotificationCenter.default.addObserver(self,selector:#selector(menuEnded(_:)),name:NSMenu.didEndTrackingNotification,object:nil)
         title = "Arcveil Mixer"
         isOpaque = false
         backgroundColor = .clear
@@ -134,6 +139,7 @@ final class MixerWindow: NSPanel {
             monitor = NSEvent.addGlobalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown,.otherMouseDown]) { [weak self] _ in self?.dismiss() }
             local = NSEvent.addLocalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown,.keyDown]) { [weak self] event in
                 guard let self else { return event }
+                if self.trackingMenus>0 || event.window?.sheetParent === self || event.window?.parent === self || (NSApp.modalWindow != nil && event.window === NSApp.modalWindow) {return event}
                 if event.type == .keyDown && event.keyCode == 53 { self.dismiss(); return nil }
                 if event.type != .keyDown && event.window !== self && event.window !== button.window { self.dismiss() }
                 return event

@@ -4,13 +4,25 @@ import hashlib
 import io
 import sys
 import tempfile
+import tarfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import update
 
 with tempfile.TemporaryDirectory() as work:
     for image in (True, False):
         name = "Arcveil-x86_64." + ("AppImage" if image else "tar.gz")
-        data = (Path("dist") / name).read_bytes()
+        if "--fixtures" in sys.argv:
+            if image:
+                data=b"Arcveil test image; updater does not execute this fixture"
+            else:
+                stream=io.BytesIO()
+                with tarfile.open(fileobj=stream,mode="w:gz") as archive:
+                    for entry in ["AppRun","bin/arcveil","Arcveil.desktop"]:
+                        payload=b"fixture";info=tarfile.TarInfo("Arcveil/"+entry);info.size=len(payload);info.mode=0o755
+                        archive.addfile(info,io.BytesIO(payload))
+                data=stream.getvalue()
+        else:
+            data = (Path("dist") / name).read_bytes()
         url = f"https://github.com/{update.REPO}/releases/download/v99.0.0/{name}"
         asset = dict(name=name, browser_download_url=url, digest="sha256:" + hashlib.sha256(data).hexdigest())
         latest = dict(tag_name="v99.0.0", assets=[asset])

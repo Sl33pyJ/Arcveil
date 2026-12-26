@@ -39,3 +39,25 @@ require(hashlib.sha256(head.read_bytes()).hexdigest()=='5ec16ad52405189ad9b803bb
 for path in ['build.sh','linux/package.sh']:
     require('Core/Data/kemar.head' in read(path) and 'Core/NOTICE.txt' in read(path),'Missing spatial data or notices')
 print('Shared headphone dataset and packaging validated')
+
+# The portable library uses the renderer's exact parameter bounds on both platforms.
+for bound in ['low','high']:
+    core=re.search(rf'{bound}\[29\]=\{{([^}}]+)\}}',read('Core/Spatial.c'))[1]
+    swift=re.search(rf'{bound}:\[Float\]=\[([^\]]+)\]',read('Sources/Tunings.swift'))[1]
+    qt=re.search(rf'{bound}\[29\]=\{{([^}}]+)\}}',read('linux/tunings.h'))[1]
+    values=lambda text:[float(v) for v in text.split(',')]
+    require(values(core)==values(swift)==values(qt),'Portable tuning limits differ from renderer')
+for label in ['Bypass spatial processing','Saved tunings','Reconnect audio']:
+    require(label in read('linux/main.cpp') and label in (read('Sources/Tunings.swift')+read('Sources/AudioStatus.swift')+read('Sources/Preferences.swift')),f'Missing public control {label}')
+print('Portable tuning bounds and recovery controls match both platforms')
+
+native_names={name.lower().replace('_',' ') for name in themes}
+unique=[];signatures=set();names=set(native_names)
+for theme in palettes:
+    name=theme['name'].lower().replace('_',' ')
+    signature=tuple(theme[k].lower() for k in ['bg','main','caret','sub','text','error'])
+    if name not in names and signature not in signatures:
+        names.add(name);signatures.add(signature);unique.append(theme)
+light=sum(sum(int(t['bg'][i:i+2],16)*w for i,w in [(1,.2126),(3,.7152),(5,.0722)])>140 for t in unique)
+require(len(unique)+len(themes)==194 and light==63,'Deduplicated theme groups changed; update UI tests and docs')
+print('194 distinct public themes: 131 dark, 63 light')

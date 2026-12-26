@@ -6,27 +6,35 @@ struct OutputControls:View {
     @State private var other=false
     @State private var error=""
     @Environment(\.ink) var palette
+    var preview=false
     let changed:()->Void
+    private var inventory:[PlaybackDevice]{preview ? [PlaybackDevice(id:0,name:"MacBook Pro Speakers",uid:"demo",channels:2,volume:0.72,elements:[0])]:devices}
     var body:some View {
         VStack(spacing:7) {
-            if devices.contains(where:{$0.id==Hardware.device && $0.virtual}) {
+            if devices.contains(where:{$0.id==Hardware.device && Outputs.isSurroundInput($0)}) {
                 HStack {
-                    Text("Virtual system output active").font(.caption2).foregroundStyle(.secondary)
+                    Text("7.1 system input").font(.caption2).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Restore speakers / headphones") {
+                    Button("Restore default output") {
                         if !Outputs.restoreSystemOutput(force:true){error="Could not restore the system output."}
                     }.font(.caption2).buttonStyle(Bloom(color:palette.accent))
                 }
             }
-            ForEach(devices.filter{!$0.virtual}) { d in
+            HStack {
+                Text("Outputs").font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                Info("Outputs","Physical playback devices and hardware volume. Core Audio sometimes creates aggregate devices to combine or route audio devices. The default-device aggregate is a macOS routing helper, not a separate speaker or headphone. These helpers are hidden here. Each app can choose its own output below. Spatial audio needs a stereo output. Some Bluetooth microphone modes switch headphones to mono. Multichannel interfaces use their first left/right pair.")
+                Spacer()
+            }.padding(.horizontal,7)
+            ForEach(inventory.filter{!$0.virtual}) { d in
                 HStack(spacing:8) {
-                    Button {if Outputs.choose(d){changed()}else{error="Could not select this output."}} label:{
-                        Image(systemName:d.id==Outputs.playback(devices) ? "checkmark.circle.fill":d.uid.contains("BuiltIn") ? "laptopcomputer":"headphones").foregroundStyle(palette.accent)
+                    Button {if preview{return};if Outputs.choose(d){changed()}else{error="Could not select this output."}} label:{
+                        Image(systemName:(preview || d.id==Outputs.playback(devices)) ? "checkmark.circle.fill":d.uid.contains("BuiltIn") ? "laptopcomputer":"headphones").foregroundStyle(palette.accent)
                     }.buttonStyle(Bloom(color:palette.accent)).help("Play through \(d.name)")
                     Text(d.name).font(.caption.weight(.medium)).lineLimit(1).frame(width:135,alignment:.leading).help(d.name)
                     if d.elements.isEmpty {Spacer();Image(systemName:"dial.low").font(.caption).foregroundStyle(.secondary).help("Use this DAC’s physical volume control.")}
                     else {
                         Fader(value:Binding(get:{devices.first{$0.id==d.id}?.volume ?? d.volume},set:{v in
+                            if preview{return}
                             if Outputs.level(d,v){devices=Outputs.devices()}else{error="Could not change output volume."}
                         }),range:0...1,tint:palette.accent).accessibilityLabel("\(d.name) volume")
                         Text(d.volume,format:.percent.precision(.fractionLength(0))).font(.caption2.monospacedDigit()).frame(width:30)
@@ -34,8 +42,8 @@ struct OutputControls:View {
                 }.padding(.horizontal,8).padding(.vertical,4)
             }
             if !error.isEmpty {Text(error).font(.caption).foregroundStyle(.orange)}
-        }.onAppear{devices=Outputs.devices()}.onReceive(Timer.publish(every:2,on:.main,in:.common).autoconnect()){_ in
-            let current=Outputs.devices();if current != devices {devices=current}
+        }.onAppear{if !preview{devices=Outputs.devices()}}.onReceive(Timer.publish(every:2,on:.main,in:.common).autoconnect()){_ in
+            if !preview {let current=Outputs.devices();if current != devices {devices=current}}
         }
     }
 }
@@ -64,6 +72,7 @@ struct ChannelInputControls:View {
                     ForEach(devices){d in Text(d.name).tag(d.uid)}
                     if !devices.contains(where:{$0.uid==uid}) {Text("Unavailable device").tag(uid)}
                 }.font(.caption)
+                DisclosureGroup("Setup") {
                 Picker("Channel order",selection:Binding(get:{mix.sideFirst ?? false},set:{mix.sideFirst=$0})) {
                     Text("WAV / Windows").tag(false);Text("Side surrounds first").tag(true)
                 }.font(.caption)
@@ -81,11 +90,12 @@ struct ChannelInputControls:View {
                     Button("Restore device layout") {if let device=devices.first(where:{$0.uid==uid}),!Outputs.restoreLayout(device){error="Could not restore the device layout."}}
                         .font(.caption2).buttonStyle(Bloom(color:palette.accent))
                 }
-                Text("8 channels · FL FR C LFE Rear L/R Side L/R").font(.caption2.monospaced()).foregroundStyle(.secondary)
+                }.font(.caption)
+
             } else if devices.isEmpty {
                 Text("Install an 8-channel or 16-channel virtual audio device to enable.").font(.caption2).foregroundStyle(.secondary)
             }
             if !error.isEmpty {Text(error).font(.caption).foregroundStyle(.orange)}
-        }.onAppear{devices=Outputs.devices().filter{$0.virtual && $0.channels>=8}}
+        }.onAppear{devices=Outputs.devices().filter{$0.virtual && $0.transport != kAudioDeviceTransportTypeAggregate && $0.channels>=8}}
     }
 }
