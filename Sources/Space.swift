@@ -4,11 +4,11 @@ import Synchronization
 
 enum Scene: Int, CaseIterable {
     case direct, arena, studio, cinema
-    var name: String { ["Direct","Arena","Studio","Cinema"][rawValue] }
+    var name: String { ["Direct","Native","Studio","Room"][rawValue] }
     var glyph: String { ["power","headphones","music.note","film"][rawValue] }
     var hint: String {
         ["Original stereo with mixer volume.", "Preserves timing and existing spatial cues.",
-         "Short wall reflections with a focused vocal center.", "A deeper room with wider side reflections."][rawValue]
+         "Virtual front speakers with fitted headphone filters.", "Fitted headphone filters in a deeper room."][rawValue]
     }
 }
 
@@ -18,6 +18,8 @@ struct Mix: Codable, Equatable {
     var depth = 0.5
     var width = 1.0
     var mute = false
+    var tuning:SpatialTune?
+    var spatialTune:SpatialTune { tuning?.normalized ?? (mode==3 ? .room:.fitted) }
     var scene: Scene { Scene(rawValue: mode) ?? .direct }
     func packed(silent: Bool) -> UInt64 {
         func q(_ x: Double) -> UInt64 { UInt64((max(0,min(1.5,x))*1000).rounded()) }
@@ -38,45 +40,26 @@ final class Space: @unchecked Sendable {
     let blocks = Atomic<Int>(0)
     let incompatible = Atomic<Bool>(false)
     private var limiting: Float = 1
-    private let ring: UnsafeMutablePointer<Float>
-    private let mask = 16383
-    private let wall, back, ceiling, near: Int
-    private let walls: [Reflection]
-    private let smooth, low, high, shadow: Float
-    private var cursor = 0
-    private var bassL: Float = 0, bassR: Float = 0, upperL: Float = 0, upperR: Float = 0
-    private var shadeL: Float = 0, shadeR: Float = 0
-    private var gain: Float, room: Float = 0, spread: Float = 1, cross: Float = 0
+    let head:HeadRenderer
+    private let smooth:Float
+    private var gain:Float,blend:Float
     init(rate: Double, mix: Mix, silent: Bool = false) {
         sampleRate = Float(rate)
         let start = mix.packed(silent: silent)
         controls = Atomic(start)
         gain = Float((start>>4)&4095)/1000
-        func delay(_ ms: Double) -> Int { max(1,Int((rate*ms/1000).rounded())) }
-        walls = [EarData.a110,EarData.a145,EarData.a30].map { Reflection($0,rate) }
-        near = delay(0.29)
-        wall = delay(7.7)
-        back = delay(17.3)
-        ceiling = delay(12.1)
-        func pole(_ f: Double) -> Float { Float(1-exp(-2 * Double.pi*f/rate)) }
-        smooth = Float(1-exp(-1/(0.008*rate)))
-        low = pole(230)
-        high = pole(6200)
-        shadow = pole(1350)
-        ring = .allocate(capacity: 65536)
-        ring.initialize(repeating: 0, count: 65536)
+        head=HeadRenderer(rate:rate,tune:mix.mode>=2 ? mix.spatialTune:nil)
+        blend=mix.mode>=2 && head.ready ? 1:0
+        smooth=Float(1-exp(-1/(0.008*rate)))
     }
-    deinit { ring.deallocate() }
+    func updateSpatial(_ mix:Mix){if mix.mode>=2{head.request(mix.spatialTune)}}
 
     func render(_ input: UnsafePointer<Float>, _ output: UnsafeMutablePointer<Float>, _ count: Int) {
         let word = controls.load(ordering: .relaxed)
         let mode = word & 15
         let spatial = mode >= 2
         let level = Float((word>>4)&4095)/1000
-        let depth = spatial ? Float((word>>16)&4095)/1000 : 0
-        let targetRoom: Float = depth * (mode == 3 ? 0.23 : 0.14)
-        let targetSpread: Float = spatial ? Float((word>>28)&4095)/1000 + (mode == 3 ? 0.12 : 0) : 1
-        let right = ring + 32768
+        let target:Float=spatial && head.ready ? 1:0
         var maxPeak: Float = 0
         for i in 0..<count {
             let l = input[2*i].isFinite ? max(-8,min(8,input[2*i])) : 0
@@ -84,35 +67,11 @@ final class Space: @unchecked Sendable {
             gain += smooth*(level-gain)
             if abs(level-gain)<max(0.00004, Float.ulpOfOne/smooth) { gain = level }
             var a = l, b = r
-            if spatial || room != 0 || cross != 0 || spread != 1 {
-                room += smooth*(targetRoom-room)
-                spread += smooth*(targetSpread-spread)
-                cross += smooth*(depth*0.19-cross)
-                // Float increments can round to zero before width reaches unity at high rates.
-                if abs(spread-targetSpread) < max(0.00005, Float.ulpOfOne/smooth) { spread = targetSpread }
-                if !spatial && max(room,cross,abs(spread-1)) < 0.00005 {
-                    room = 0; cross = 0; spread = 1
-                    ring.update(repeating: 0, count: 65536)
-                    bassL = 0; bassR = 0; upperL = 0; upperR = 0; shadeL = 0; shadeR = 0
-                } else {
-                    bassL += low*(l-bassL); bassR += low*(r-bassR)
-                    upperL += high*(l-upperL); upperR += high*(r-upperR)
-                    ring[cursor] = upperL-bassL
-                    right[cursor] = upperR-bassR
-                    let side = ((l-bassL)-(r-bassR))*0.5*(spread-1)
-                    ring[cursor+16384] = ring[cursor]; right[cursor+16384] = right[cursor]
-                    let n = (cursor-near)&mask
-                    shadeL += shadow*(ring[n]-shadeL); shadeR += shadow*(right[n]-shadeR)
-                    // Mirror each early reflection across the listener. No feedback or bass send.
-                    let origin = cursor + 16384
-                    var reflL: Float = 0, reflR: Float = 0
-                    walls[0].add(ring,right,origin-wall,1,&reflL,&reflR)
-                    walls[1].add(ring,right,origin-back,0.65,&reflL,&reflR)
-                    walls[2].add(ring,right,origin-ceiling,0.46,&reflL,&reflR)
-                    a += side + cross*(shadeR-shadeL) + room*reflL
-                    b += -side + cross*(shadeL-shadeR) + room*reflR
-                    cursor = (cursor+1)&mask
-                }
+            blend += smooth*(target-blend)
+            if abs(target-blend)<max(0.00005,Float.ulpOfOne/smooth){blend=target}
+            if blend>0 {
+                let rendered=head.frame(l,r)
+                a += (rendered.0-a)*blend;b += (rendered.1-b)*blend
             }
             a *= gain; b *= gain
             let magnitude = max(abs(a),abs(b))

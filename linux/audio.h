@@ -8,7 +8,7 @@
 
 // Isolate each blocking sound-server connection from both Qt and other apps.
 // stdin carries only controls, stdout carries readiness and peak readings.
-inline int bridge(const char *source,const char *output) {
+inline int bridge(const char *source,const char *output,const char *head_file) {
     pa_sample_spec spec{PA_SAMPLE_FLOAT32NE,48000,2};
     pa_buffer_attr attr{8192,4096,UINT32_MAX,1024,1024};
     int error=0;
@@ -19,7 +19,8 @@ inline int bridge(const char *source,const char *output) {
     fcntl(0,F_SETFL,O_NONBLOCK);
     fcntl(1,F_SETFL,O_NONBLOCK);
     Mix mix;
-    Room dsp(0);
+    Room dsp(0,head_file);
+    if(!dsp.available())return 6;
     float samples[512],largest=0;
     int tick=0;
     if(write(1,"ready\n",6)!=6) return 4;
@@ -53,7 +54,7 @@ inline QByteArray ctl(QStringList args,bool *success=nullptr) {
 }
 
 struct AppAudio {
-    QString key,name,icon,identity;
+    QString key,name,icon,identity,binary;
     QMap<QString,QString> inputs; // stream index to current sink
 };
 struct Snapshot {
@@ -61,8 +62,67 @@ struct Snapshot {
     QMap<QString,AppAudio> apps;
     bool valid=false;
 };
+
+inline QMap<QString,AppAudio> openDesktopApps(){
+    QSet<QString> processes;
+    for(auto pid:QDir("/proc").entryList(QDir::Dirs|QDir::NoDotAndDotDot)){
+        bool numeric=false;pid.toUInt(&numeric);if(!numeric)continue;
+        QFileInfo info("/proc/"+pid);
+        if(info.ownerId()!=getuid())continue;
+        auto exe=QFileInfo("/proc/"+pid+"/exe").symLinkTarget();
+        if(!exe.isEmpty())processes.insert(QFileInfo(exe).fileName());
+        QFile comm("/proc/"+pid+"/comm");
+        if(comm.open(QIODevice::ReadOnly))processes.insert(QString::fromUtf8(comm.read(256)).trimmed());
+        QFile command("/proc/"+pid+"/cmdline");
+        if(command.open(QIODevice::ReadOnly)){
+            auto argv0=command.read(4096).split(char(0)).value(0);
+            if(!argv0.isEmpty())processes.insert(QFileInfo(QString::fromUtf8(argv0)).fileName());
+        }
+    }
+    static const QList<AppAudio> desktop=[]{
+        QList<AppAudio> list;QSet<QString> seen;
+        for(auto path:QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation)){
+            QDirIterator entries(path,{"*.desktop"},QDir::Files,QDirIterator::Subdirectories);
+            while(entries.hasNext()){
+                auto file=entries.next();auto id=QDir(path).relativeFilePath(file);
+                id.chop(8);id.replace('/','-');
+                if(seen.contains(id))continue;
+                seen.insert(id);
+                QSettings entry(file,QSettings::IniFormat);entry.beginGroup("Desktop Entry");
+                if(entry.value("Hidden").toBool() || entry.value("NoDisplay").toBool() ||
+                   entry.value("Type").toString()!="Application")continue;
+                auto args=QProcess::splitCommand(entry.value("Exec").toString());
+                if(args.isEmpty())continue;
+                QString binary=QFileInfo(args.first()).fileName();
+                if(binary=="env"){for(auto arg:args.mid(1))if(!arg.contains('=') && !arg.startsWith('-')){binary=QFileInfo(arg).fileName();break;}}
+                auto location=QStandardPaths::findExecutable(binary);
+                auto canonical=QFileInfo(location).canonicalFilePath();
+                if(!canonical.isEmpty())binary=QFileInfo(canonical).fileName();
+                if(binary=="flatpak"){
+                    QString command;
+                    for(auto arg:args)if(arg.startsWith("--command="))command=arg.mid(10);
+                    if(command.isEmpty())continue;
+                    binary=QFileInfo(command).fileName();
+                }
+                if(binary=="snap"){
+                    int run=args.indexOf("run");if(run<0 || run+1>=args.size())continue;binary=args[run+1];
+                }
+                if(binary=="sh" || binary=="bash")continue;
+                AppAudio app;
+                app.identity=id;app.name=entry.value("Name",id).toString();app.icon=entry.value("Icon").toString();app.binary=binary;
+                app.key=QCryptographicHash::hash(id.toUtf8(),QCryptographicHash::Sha256).toHex().left(24);
+                if(id!="Arcveil" && binary!="arcveil")list.append(app);
+            }
+        }
+        return list;
+    }();
+    QMap<QString,AppAudio> result;
+    for(auto app:desktop)if(processes.contains(app.binary))result[app.key]=app;
+    return result;
+}
 inline Snapshot scan() {
     Snapshot s;
+    auto ready=openDesktopApps();
     s.output=QString::fromUtf8(ctl({"get-default-sink"}));
     QMap<int,QString> sinks;
     for(auto entry:QJsonDocument::fromJson(ctl({"-f","json","list","sinks"})).array()) {
@@ -81,6 +141,9 @@ inline Snapshot scan() {
         if(name.isEmpty()) name=bin;
         if(name.isEmpty()) continue;
         QString id=props["application.id"].toString();
+        for(const auto &candidate:ready){
+            if(candidate.identity==id || (!bin.isEmpty() && candidate.binary==bin)){id=candidate.identity;break;}
+        }
         if(id.isEmpty()) id=bin+"|"+name;
         QString key=QCryptographicHash::hash(id.toUtf8(),QCryptographicHash::Sha256).toHex().left(24);
         auto &app=s.apps[key];
@@ -88,6 +151,7 @@ inline Snapshot scan() {
         app.icon=props["application.icon_name"].toString(bin);
         app.inputs[QString::number(obj["index"].toInt())]=sinks.value(obj["sink"].toInt());
     }
+    for(auto it=ready.begin();it!=ready.end();++it)if(!s.apps.contains(it.key()))s.apps[it.key()]=it.value();
     return s;
 }
 
@@ -119,7 +183,7 @@ struct Route {
         module=QString::fromUtf8(ctl({"load-module","module-null-sink","sink_name="+sink,
             "sink_properties=device.description=Arcveil-"+key.left(5),"rate=48000","channels=2","format=float32le"}));
         if(module.isEmpty()) return false;
-        worker.start(QCoreApplication::applicationFilePath(),{"--stream",sink+".monitor",output});
+        worker.start(QCoreApplication::applicationFilePath(),{"--stream",sink+".monitor",output,qEnvironmentVariable("ARCVEIL_HEAD_DATA")});
         if(!worker.waitForReadyRead(3500) || worker.readLine()!="ready\n") return false;
         last.start();
         change(m);

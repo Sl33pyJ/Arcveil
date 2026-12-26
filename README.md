@@ -1,10 +1,10 @@
-![Arcveil · Ember 0.9.1 · Per-app audio for macOS and Linux](Art/Ember.svg)
+![Arcveil · Ember 0.10.0 · Per-app audio for macOS and Linux](Art/Ember.svg)
 
 <p align="center">
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.9.1/Arcveil-0.9.1-arm64.zip"><b>Download for Mac</b></a>　·　
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.9.1/Arcveil-x86_64.AppImage"><b>Linux AppImage</b></a>　·　
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.9.1/Arcveil-x86_64.tar.gz">Portable Linux</a>　·　
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.9.1/SHA256SUMS">Checksums</a>
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.10.0/Arcveil-0.10.0-arm64.zip"><b>Download for Mac</b></a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.10.0/Arcveil-x86_64.AppImage"><b>Linux AppImage</b></a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.10.0/Arcveil-x86_64.tar.gz">Portable Linux</a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.10.0/SHA256SUMS">Checksums</a>
 </p>
 
 **Turn down a browser, bring a vocal forward, or listen to one app on its own.** Arcveil keeps a separate mix for each linked app in your menu bar or desktop tray. Audio stays on your computer. No subscription or account required.
@@ -25,7 +25,7 @@ Each app lights up its own volume fill. The rest of the track stays quiet. The o
 Switch between the mixer and settings with an iris transition. Open a source to fine-tune its room sound.
 
 **Make it yours**<br>
-Pick from ten palettes, customize the colors and choose glass cards or a single surface. Adjust the tint, glow and motion independently.
+Browse 197 palettes, customize the colors and choose glass cards or a single surface. Adjust the tint, glow and motion independently.
 
 **Travel light**<br>
 Use compact mode, lower the icon refresh rate or switch animation off.
@@ -38,7 +38,9 @@ Use compact mode, lower the icon refresh rate or switch animation off.
 
 *The animation uses the macOS interface with simulated audio levels. Linux uses native Qt controls and desktop compositing.*
 
-## New in 0.9.1
+## New in 0.10.0
+
+**Measured headphone rendering, independent tuning and a rotating surround test.** The new shared core adapts Recall’s open-source renderer.
 
 **Keep playback, input gain and your mix in one place.** The compact player uses a soft theme glow on its panel, title and controls. The output helix stays in the output card.
 
@@ -59,12 +61,14 @@ On macOS, Apple Music and Spotify use Automation. YouTube and YouTube Music work
 
 ## Theme library
 
-Browse all 197 palettes in one collapsible library in Style settings. Search by name and preview the colors before selecting. Choosing a palette closes the library and leaves only its name visible. Both dark and light palettes update text, sliders, glow and controls together.
+Browse all 197 palettes in one collapsible library in Style settings. Search by name and preview the colors before selecting. The library stays open while you try colors. Collapse it when finished to leave only the selected name visible. Both dark and light palettes update text, sliders, glow and controls together.
 
 <p align="center">
 <img src="Art/ThemeLibrary.png" width="38%" alt="Searchable theme library in a dark palette">
 <img src="Art/LightTheme.png" width="38%" alt="Light theme with coordinated text and controls">
 </p>
+
+Open desktop apps now appear before playback, ready to link and configure. Saved levels apply when Arcveil attaches their audio streams. Custom colors has a Back control, and normal menu-bar opening always returns to the main mixer.
 
 ## First listen
 
@@ -74,7 +78,7 @@ Browse all 197 palettes in one collapsible library in Style settings. Search by 
 | **Linux preview** · x86-64 | Use a glibc 2.36+ desktop with PipeWire and pipewire-pulse, or PulseAudio. Make the AppImage executable or extract the portable archive and run Arcveil/AppRun. [Linux setup and troubleshooting](linux/README.md) |
 
 1. Start playback in two apps. Click **+** beside each source you want to control. Browser tabs may share a source.
-2. Keep the browser on **Direct** and try **Studio** on your music player. Raise depth gradually while listening to a centered voice.
+2. Keep the browser on **Direct** and try **Studio** on your music player. Open its tuning controls and compare with Direct at the same volume.
 3. **Solo** isolates one linked app. **Disconnect** forgets its link. **Pause** releases all routes and can restore louder app volumes.
 
 ## Choose a sound per source
@@ -82,19 +86,25 @@ Browse all 197 palettes in one collapsible library in Style settings. Search by 
 | Mode | What you hear |
 | --- | --- |
 | **Direct** | Original stereo with mixer gain. Use it as your reference. |
-| **Arena** | Preserves timing and existing spatial cues in binaural recordings. Like Direct, it skips the room processor. |
-| **Studio** | Short, filtered wall reflections with a focused center. Adjust depth and width separately. |
-| **Cinema** | A larger sense of space with stronger side reflections. |
+| **Native** | Preserves an app’s existing binaural surround, including Recall’s output. Skips additional spatial processing. |
+| **Studio** | Measured HRTF virtual speakers with the reference fitted room. |
+| **Room** | The same renderer with a longer room tail, adjustable per source. |
 
-Studio and Cinema mix the original stereo signal with three mirrored pairs of measured ear responses. The reflections arrive once, without a feedback loop. This is a stereo effect for headphones. It cannot decode Atmos or restore missing surround channels.
+### Measured headphone surround
+
+Arcveil now adapts [Recall’s open-source surround renderer](https://github.com/AsherJN/recall/blob/main/scripts/surround_model.h), contributed by SteamDriver’s @Seglats. It combines measured KEMAR head responses, ear timing and level differences, minimum-phase filters and a feedback delay network. Position, height, ear cues, room decay and tone are independently adjustable for each source. A quiet rotating knock test lets you compare Surround and Plain without changing your system volume.
+
+**Live capture is stereo on both platforms.** Studio and Room render a virtual front speaker pair. The shared core and rotating test support supplied 7.1 channels, but Arcveil does not obtain separate rear or height channels from a stereo capture. Recall’s Wine driver supplies true 7.1 to its renderer. Use **Native** for its already-rendered output to preserve those directional cues. This is not an Atmos decoder and cannot guarantee identical perception for every listener.
+
+[Renderer attribution and implementation notes](Core/NOTICE.txt)
 
 ## Performance
 
 **One second of stereo audio at 48 kHz** took the following median processing time on an Apple M4 Pro. Lower is faster.
 
-| Direct | Arena | Studio | Cinema |
+| Direct | Native | Studio | Room |
 | ---: | ---: | ---: | ---: |
-| 0.10 ms | 0.11 ms | 4.69 ms | 4.68 ms |
+| 0.12 ms | 0.12 ms | 3.58 ms | 3.46 ms |
 
 These are offline renderer timings for one source in an optimized macOS build. They exclude capture, playback, drawing and scheduling. They do **not** measure total CPU usage or device latency.
 

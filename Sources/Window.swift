@@ -98,7 +98,8 @@ final class MixerWindow: NSPanel {
         let next = NSRect(x:x,y:top-height,width:390,height:height)
         if frame != next { setFrame(next,display:false) }
     }
-    func present(_ button: NSStatusBarButton) {
+    func present(_ button: NSStatusBarButton, home:Bool = false) {
+        if home { budget.homeGeneration += 1; content?.layoutSubtreeIfNeeded() }
         anchor = button
         if let screen = button.window?.screen {
             budget.height = screen.visibleFrame.height - 14
@@ -147,6 +148,7 @@ final class MixerWindow: NSPanel {
         mixer.showMeters(false)
     }
     func dismiss(immediate:Bool = false) {
+        SurroundTest.shared.stop()
         anchor?.highlight(false)
         if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
         if let local { NSEvent.removeMonitor(local); self.local = nil }

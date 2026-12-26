@@ -1,0 +1,15 @@
+Arcveil headphone renderer
+Adapted 2026-12-26 from Recall and SteamDriver's surround model by @Seglats.
+Source https://github.com/AsherJN/recall/tree/78b91e86d5ad261bec81dbd4e73d569fecc3d657
+Original model and signal source retained in Upstream/ under Apache License 2.0.
+Arcveil adds independent instances, sample-rate adaptation, safe background
+configuration, crossfaded live changes and a platform-neutral public interface.
+
+Measured head data by Bill Gardner and Keith Martin, MIT Media Laboratory, 1994,
+from the ARI SOFA conversion of the KEMAR measurements, via Recall/SteamDriver.
+See Upstream/MIT-KEMAR-HRTF.txt.
+kemar.head SHA-256
+5ec16ad52405189ad9b803bb26bf96be3bdd2384c39ff9052598d245dcf9cd75
+
+This renderer can process supplied 7.1 channels. A stereo app capture contains
+only two channels. Rear and height information cannot be recovered from it.

@@ -1,8 +1,9 @@
 #include "../audio.h"
 #include <cassert>
 int main(int argc,char **argv) {
-    if(argc==4) return bridge(argv[2],argv[3]);
+    if(argc==5) return bridge(argv[2],argv[3],argv[4]);
     QCoreApplication app(argc,argv);
+    qputenv("ARCVEIL_HEAD_DATA","../Core/Data/kemar.head");
     auto s=scan();
     assert(s.valid && s.apps.size()==2);
     Route a,b;

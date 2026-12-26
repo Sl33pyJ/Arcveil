@@ -1,6 +1,6 @@
 # Arcveil performance
 
-Renderer measurements below were collected for 0.8.0. Version 0.9.0 retains that DSP and adds microphone controls, visibility settings and a media widget. These numbers exclude those interface and control features.
+Renderer measurements below were collected for 0.10.0, using the new shared HRTF core.
 
 [Back to Arcveil](../README.md) · [Benchmark source](../Tests/Benchmark.swift) · [Linux verification](../linux/README.md#verification)
 
@@ -8,18 +8,16 @@ Renderer measurements below were collected for 0.8.0. Version 0.9.0 retains that
 
 Median elapsed milliseconds for one source on a MacBook Pro with an Apple M4 Pro, using the optimized arm64 Swift renderer. Each row represents one second of input at that rate.
 
-| Sample rate | Direct | Arena | Studio | Cinema |
+| Sample rate | Direct | Native | Studio | Room |
 | --- | ---: | ---: | ---: | ---: |
-| 44.1 kHz | 0.11 | 0.10 | 4.02 | 4.00 |
-| 48 kHz | 0.10 | 0.11 | 4.69 | 4.68 |
-| 96 kHz | 0.23 | 0.23 | 17.25 | 17.82 |
-| 192 kHz | 0.44 | 0.45 | 63.04 | 62.09 |
+| 44.1 kHz | 0.11 | 0.11 | 3.29 | 3.31 |
+| 48 kHz | 0.12 | 0.12 | 3.58 | 3.46 |
+| 96 kHz | 0.24 | 0.23 | 11.12 | 11.17 |
+| 192 kHz | 0.48 | 0.47 | 39.39 | 41.35 |
 
-The benchmark uses two synthetic tones per channel, unity gain, 50% depth and 100% width. It measures 128-frame blocks, shortening the last block as needed. Each mode gets one warm-up pass followed by seven timed passes. Output checks run outside the timed interval.
+Two synthetic tones per channel, unity gain, default fitted tuning. Each mode gets one warm-up pass followed by seven timed passes of 128-frame blocks. Initialization and output checks are outside the timed interval. Direct and Native skip steady-state spatial processing. Studio and Room use the shared C HRTF renderer with sample-rate adapted filters. Prefer 44.1 or 48 kHz for lower processing cost.
 
-Direct and Arena skip steady-state room processing. Studio and Cinema filter delayed copies of the input. At higher rates the renderer handles more samples per second and longer filters in samples. For everyday playback, 44.1 or 48 kHz gives the room processor considerably less work.
-
-The timer measures offline processing only. A 4.69 ms result **does not mean 4.69 ms of listening delay**. This test excludes audio capture, output queues, device transport, interface rendering and initialization. It cannot predict peak callback time, battery drain, system CPU load or Linux performance.
+The timer measures offline processing only. A 3.58 ms result **does not mean 3.58 ms of listening delay**. This test excludes audio capture, output queues, device transport, interface rendering and initialization. It cannot predict peak callback time, battery drain, system CPU load or Linux performance.
 
 ## Reproduce on Apple Silicon
 
@@ -27,20 +25,22 @@ From the repository root with Xcode 26 or newer, run on an otherwise idle machin
 
 ```sh
 bash build.sh
-swiftc -O Sources/Space.swift Sources/Reflection.swift Sources/EarData.swift Tests/Benchmark.swift -o build/bench
+swiftc -O Sources/Space.swift Sources/Reflection.swift Sources/EarData.swift Sources/Headphone.swift Tests/Benchmark.swift -o build/bench
 build/bench
 ```
 
 ## Verification
 
-The macOS signal checks cover four sample rates, mode changes, independent streams, mute, reflection decay and peak bounds. The layout check exercises short and tall panels with up to 22 sources. The updater check exercises version selection, digest rejection, bundle validation and replacement.
+[Shared core tests](../Core/README.md) compare a multichannel sequence against the upstream calculation, exercise live configuration and check instance isolation.
+
+The macOS signal checks cover four sample rates, mode changes, independent streams, mute, room decay and peak bounds. The layout check exercises short and tall panels with up to 22 sources. The updater check exercises version selection, digest rejection, bundle validation and replacement.
 
 ```sh
-swiftc -O Sources/Space.swift Sources/Reflection.swift Sources/EarData.swift Tests/Signal.swift -o build/check
+swiftc -O Sources/Space.swift Sources/Reflection.swift Sources/EarData.swift Sources/Headphone.swift Tests/Signal.swift -o build/check
 build/check
 for test in Fit WindowCheck Release; do
   swiftc -target arm64-apple-macos15.0 $(ls Sources/*.swift | grep -v /main.swift) Tests/$test.swift -o build/$test
-  build/$test 0.9.0
+  build/$test 0.10.0
 done
 python3 scripts/check-platforms.py
 ```

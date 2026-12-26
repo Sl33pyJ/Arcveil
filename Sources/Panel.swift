@@ -25,6 +25,7 @@ struct IconAction: View {
 }
 
 @MainActor final class PanelBudget: ObservableObject {
+    @Published var homeGeneration = 0
     @Published var height:CGFloat = NSScreen.main.map { $0.visibleFrame.height-14 } ?? 800
 }
 
@@ -153,6 +154,10 @@ struct Panel: View {
             }
         }.padding(15).frame(width:390).foregroundStyle(palette[.text])
         .fixedSize(horizontal:false,vertical:true)
+        .onChange(of:budget.homeGeneration) {
+            var transaction=Transaction();transaction.disablesAnimations=true
+            withTransaction(transaction) { settings=false;page=0;editingInk=false;inputs=false }
+        }
         .onGeometryChange(for:CGFloat.self) { $0.size.height } action: { measure?($0) }
         .frame(minHeight:0,maxHeight:.infinity,alignment:.top)
         .background {
@@ -190,6 +195,10 @@ struct Panel: View {
                 }.transition(reveal)
             }
         }
+        .onChange(of:expanded){SurroundTest.shared.stop()}
+        .onChange(of:settings){SurroundTest.shared.stop()}
+        .onChange(of:page){SurroundTest.shared.stop()}
+        .onChange(of:inputs){SurroundTest.shared.stop()}
         .animation(motion,value:tip != nil)
         .environment(\.ink,palette)
         .animation(motion,value:preset)
@@ -248,7 +257,7 @@ struct Panel: View {
                         HStack(spacing:4) {
                             ForEach(Scene.allCases,id:\.rawValue) { scene in
                                 Button {
-                                    withAnimation(motion) { mixer.update(id) { $0.mode = scene.rawValue } }
+                                    SurroundTest.shared.stop(); withAnimation(motion) { mixer.update(id) { $0.mode = scene.rawValue } }
                                 } label: {
                                     VStack(spacing:4) {
                                         Image(systemName:scene.glyph).frame(height:16)
@@ -262,11 +271,10 @@ struct Panel: View {
                         }.background(StretchSelection(index:Int(m.scene.rawValue),tint:tint,moves:motion != nil))
                         HStack {
                             Text(m.scene.hint).font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading).fixedSize(horizontal:false,vertical:true)
-                            Info("Listening modes","Direct plays stereo with your volume setting. Arena preserves existing spatial cues. Studio and Cinema add room reflections. These controls affect only this app.")
+                            Info("Listening modes","Direct plays stereo with your volume setting. Native preserves existing binaural cues. Studio and Room render virtual speakers through fitted ear filters. These controls affect only this app.")
                         }
                         if m.mode>=2 {
-                            adjust("Depth",binding(id,\.depth),0...1)
-                            adjust("Width",binding(id,\.width),0.7...1.3)
+                            SurroundTuner(tune:Binding(get:{mixer.mix(id).spatialTune},set:{next in mixer.update(id){$0.tuning=next}}))
                         }
                     }.transition(motion == nil ? .identity : .opacity.combined(with:.scale(scale:0.94,anchor:.top)))
                 }

@@ -77,7 +77,7 @@ struct ThemeLibrary:View {
                                 }else if let theme=item.imported {
                                     preset = .ember;code=theme.code;custom=true;chosen=theme.name
                                 }
-                                withAnimation(animate && !reduced ? .easeOut(duration:0.18):nil) { open=false }
+
                             } label: {
                                 HStack(spacing:5) {
                                     Circle().fill(ink.accent).frame(width:8,height:8)

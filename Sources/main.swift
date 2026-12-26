@@ -42,7 +42,7 @@ import SwiftUI
             shortcuts.make().popUp(positioning:nil,at:NSPoint(x:0,y:button.bounds.maxY+3),in:button)
             return
         }
-        if panel.isVisible && !panel.closing { panel.dismiss() } else { panel.present(button) }
+        if panel.isVisible && !panel.closing { panel.dismiss() } else { panel.present(button,home:true) }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !panel.isVisible { toggle() }

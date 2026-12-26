@@ -29,5 +29,5 @@ int main() {
         b.process(l,r,Mix{1,1,.9f,.7f});
         assert(l==.2f && r==.3f);
     }
-    puts("PASS independent stereo, room tail, protection, Direct reset, Arena");
+    puts("PASS independent stereo, room tail, protection, Direct reset, Native");
 }

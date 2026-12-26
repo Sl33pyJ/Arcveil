@@ -20,7 +20,7 @@ The music panel uses a slow glow while playing. Its icon stays still. Glow effec
 
 ## Theme library
 
-Open Settings → Style → Theme library. All 197 palettes share this collapsible library on both platforms. Search by name, select a palette and the library closes automatically. The selected name remains visible. Custom colors can be adjusted further.
+Open Settings → Style → Theme library. All 197 palettes share this collapsible library on both platforms. Search by name and tap between palettes while the library stays open. Collapse it when finished. The selected name remains visible. Custom colors can be adjusted further.
 
 ## Source visibility
 
@@ -39,3 +39,12 @@ build/utility-test --music-controls
 ```
 
 See the [Linux verification guide](../linux/README.md#verification) for the isolated Linux tests.
+
+
+## Prepare an open app
+
+Open desktop applications can appear before playback. Link the app with +, then set its level. Arcveil keeps this mix ready and attaches processing when an audio stream appears. Until that stream is available, no audio route is created. Stream discovery and attachment are asynchronous, so a newly created stream can briefly play at its original level.
+
+macOS lists regular running applications. Linux matches running processes to installed desktop entries, including Flatpak entries with explicit commands and Snap entries. Apps with unusual launchers may appear only after creating an audio stream.
+
+A normal menu-bar or tray opening returns to the main mixer. The right-click Settings shortcut opens settings directly. Custom colors provides Back to return to Appearance.

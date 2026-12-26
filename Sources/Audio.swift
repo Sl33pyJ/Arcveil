@@ -60,6 +60,13 @@ enum Hardware {
             }
             apps[key]?.processes.append(id)
         }
+        if !input {
+            for app in parents {
+                guard let id=app.bundleIdentifier,id != Bundle.main.bundleIdentifier,
+                      !app.isTerminated,apps[id] == nil else { continue }
+                apps[id]=Source(id:id,name:app.localizedName ?? id,processes:[],icon:app.icon)
+            }
+        }
         for key in apps.keys { apps[key]?.processes.sort() }
         return apps.values.sorted { $0.name < $1.name }
     }
@@ -83,6 +90,7 @@ final class Route: @unchecked Sendable {
         guard (8000...384000).contains(rate) else { throw RouteError(message:"Select a valid stereo output.") }
         ids = source.processes
         engine = Space(rate: rate, mix: mix, silent: silent)
+        if mix.mode>=2 && !engine.head.ready { throw RouteError(message:"The headphone renderer could not load its bundled data.") }
         if testing { engine.probe = SignalProbe() }
         func check(_ code: OSStatus, _ label: String) throws {
             if code != 0 { throw RouteError(message: "\(label) failed (\(code)). Check System Audio Recording access.") }

@@ -7,7 +7,7 @@ A per-app stereo mixer for Linux desktops. Built in C++17 and Qt with a separate
 
 ## Install the preview
 
-[Download the x86-64 preview](https://github.com/Sl33pyJ/Arcveil/releases/tag/v0.9.1) for a modern glibc desktop (2.36 or newer). Use Desktop Mode on Bazzite. Start with **Arcveil-x86_64.AppImage**. Keep the file in a permanent location if using Launch at login.
+[Download the x86-64 preview](https://github.com/Sl33pyJ/Arcveil/releases/tag/v0.10.0) for a modern glibc desktop (2.36 or newer). Use Desktop Mode on Bazzite. Start with **Arcveil-x86_64.AppImage**. Keep the file in a permanent location if using Launch at login.
 
 ```sh
 chmod +x Arcveil-x86_64.AppImage
@@ -27,7 +27,7 @@ Run as your desktop user. The desktop supplies its graphics driver, fonts and a 
 
 1. Select your normal headphones or speakers as the system output and start two apps playing. Start with a comfortable system volume. Releasing a source restores its original routing and can increase its volume.
 2. Click **+** on each source. Arcveil remembers links and mix settings. Each app's streams share a card when they report the same application ID.
-3. Choose **Direct** for clean stereo with volume control, **Arena** to preserve existing spatial cues, **Studio** for short room reflections or **Cinema** for a larger space. Adjust depth and width in Studio or Cinema.
+3. Choose **Direct** for clean stereo with volume control, **Native** to preserve existing binaural cues, **Studio** for measured virtual speakers or **Room** for a longer tail. Open Position, Height, Ears, Room and Tone controls to tune each source. Listen plays a quiet rotating knock with Surround/Plain comparison. Live capture is stereo. Side and rear controls apply to the generated multichannel test, not missing channels in a stereo app.
 4. **S** solos among linked apps only. Click again to clear. **Mute** affects that source. **−** disconnects and forgets its link. The pause button releases routing for all linked apps. **Ctrl+Q** quits.
 5. The gear opens Style, Audio, Tray and General. Audio defaults apply to new sources. Disable animations or enable Energy saver to reduce tray updates. Transparency affects the window and depends on desktop compositing.
 

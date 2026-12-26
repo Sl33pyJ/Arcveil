@@ -42,6 +42,16 @@ import SwiftUI
     let mic=NSHostingView(rootView:Panel(budget:budget,mixer:mixer,inputs:true))
     precondition(mic.fittingSize.height <= budget.height)
     print("PASS four settings pages and microphone panel fit")
+    let prepared=Mixer();prepared.testing=true;prepared.refresh()
+    if let candidate=prepared.apps.first(where:{$0.processes.isEmpty}) {
+        prepared.toggle(candidate.id)
+        prepared.update(candidate.id) { $0.volume=0.23 }
+        precondition(prepared.selected.contains(candidate.id) && prepared.mix(candidate.id).volume==0.23)
+        precondition(prepared.engine(candidate.id)==nil && prepared.warning.isEmpty)
+        prepared.shutdown()
+        print("PASS open app can be linked and configured before playback")
+    } else { preconditionFailure("Expected an idle desktop app for pre-playback test") }
+
     if CommandLine.arguments.contains("--music") || CommandLine.arguments.contains("--music-controls") {
         let (playing,error)=PlayerScript.read("com.apple.Music","Music")
         print("Music",playing?.title ?? "-",playing?.playing ?? false,error)

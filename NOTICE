@@ -8,3 +8,6 @@ Source files from diffuse.zip at elevation 0, azimuths 30, 110 and 145 degrees.
 
 The imported Monkeytype theme collection is credited in Themes/NOTICE.txt.
 Original palette source is retained in Themes/upstream-themes.ts under GPLv3.
+
+The shared headphone renderer adapts Recall and SteamDriver under Apache-2.0.
+See Core/NOTICE.txt and Core/Upstream/LICENSE. Original notices and MIT KEMAR terms are retained.

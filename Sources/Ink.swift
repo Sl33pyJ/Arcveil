@@ -81,10 +81,12 @@ struct InkEditor: View {
     var body: some View {
         VStack(spacing:9) {
             HStack {
+                Button { editing=false } label: { Label("Back",systemImage:"chevron.backward") }
+                    .buttonStyle(Bloom(color:ink.accent)).font(.callout.weight(.semibold))
                 Text("Custom colors").font(.headline)
                 Info("Custom colors","Pick a part, then drag its red, green and blue sliders or apply a six-digit hex code. Changes save instantly. Choose a preset to return to its original colors.")
                 Spacer()
-                Button("Done") { editing = false }
+
             }
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:4),count:4),spacing:5) {
                 ForEach(Part.allCases,id:\.self) { key in

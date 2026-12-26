@@ -165,6 +165,7 @@ struct MeterView<Content:View>:View {
     }
     func sync() {
         for (id,route) in routes {
+            route.engine.updateSpatial(mix(id))
             route.engine.controls.store(mix(id).packed(silent:solo != nil && solo != id),ordering:.relaxed)
         }
     }
@@ -227,6 +228,8 @@ struct MeterView<Content:View>:View {
             retire(routes.removeValue(forKey:id))
         }
         for item in visible where selected.contains(item.id) {
+            // An open app can be linked and configured before it owns an audio stream.
+            guard !item.processes.isEmpty else { continue }
             let id = item.id
             if mixes[id] == nil { update(id) { _ in } }
             do {
