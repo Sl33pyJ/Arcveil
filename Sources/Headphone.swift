@@ -33,12 +33,14 @@ struct SpatialKnob:Identifiable {
 final class HeadBackend:@unchecked Sendable {
     typealias Create=@convention(c)(UnsafePointer<CChar>?,Double)->UnsafeMutableRawPointer?
     typealias Prepare=@convention(c)(UnsafeMutableRawPointer?,UnsafePointer<Float>?,Int32)->Int32
+    typealias Process=@convention(c)(UnsafeMutableRawPointer?,UnsafePointer<Float>?,Int32,UnsafeMutablePointer<Float>?,Int32)->Void
     typealias Stereo=@convention(c)(UnsafeMutableRawPointer?,Float,Float,UnsafeMutablePointer<Float>?)->Void
     typealias Destroy=@convention(c)(UnsafeMutableRawPointer?)->Void
     typealias Ready=@convention(c)(UnsafeMutableRawPointer?)->Int32
     typealias Test=@convention(c)(UnsafeMutableRawPointer?,UnsafeMutablePointer<Float>?,Int32,Int32,Float)->Void
     typealias Angle=@convention(c)(UnsafeMutableRawPointer?)->Float
     static let shared=HeadBackend()
+    let process:Process?
     let create:Create?,prepare:Prepare?,stereo:Stereo?,destroy:Destroy?,ready:Ready?,testInit:Ready?,test:Test?,angle:Angle?
     let data:URL
     private let library:UnsafeMutableRawPointer?
@@ -52,6 +54,7 @@ final class HeadBackend:@unchecked Sendable {
             guard let handle,let value=dlsym(handle,name) else{return nil}
             return unsafeBitCast(value,to:type)
         }
+        process=symbol("av_spatial_process",Process.self)
         create=symbol("av_spatial_create",Create.self);prepare=symbol("av_spatial_prepare",Prepare.self)
         stereo=symbol("av_spatial_stereo",Stereo.self);destroy=symbol("av_spatial_destroy",Destroy.self)
         ready=symbol("av_spatial_ready",Ready.self);testInit=symbol("av_spatial_test_init",Ready.self)
@@ -64,13 +67,14 @@ final class HeadRenderer:@unchecked Sendable {
     private var last:SpatialTune?
     private let revision=Atomic<Int>(0)
     private let queue=DispatchQueue(label:"Arcveil.headphone.configuration",qos:.userInitiated)
+    let channels=UnsafeMutablePointer<Float>.allocate(capacity:8)
     let pair=UnsafeMutablePointer<Float>.allocate(capacity:2)
     init(rate:Double,tune:SpatialTune?=nil){
         context=backend.create?(backend.data.path,rate)
-        pair.initialize(repeating:0,count:2)
+        pair.initialize(repeating:0,count:2);channels.initialize(repeating:0,count:8)
         if let tune {last=tune;_ = prepare(tune)}
     }
-    deinit{backend.destroy?(context);pair.deallocate()}
+    deinit{backend.destroy?(context);pair.deallocate();channels.deallocate()}
     var available:Bool {context != nil}
     var ready:Bool {backend.ready?(context) == 1}
     @discardableResult func prepare(_ tune:SpatialTune)->Bool {
@@ -86,6 +90,16 @@ final class HeadRenderer:@unchecked Sendable {
             guard revision.load(ordering:.relaxed)==ticket else{return}
             _ = prepare(tune)
         }
+    }
+    @inline(__always) func multichannel(_ input:UnsafePointer<Float>,sideFirst:Bool)->(Float,Float){
+        for c in 0..<8 {channels[c]=input[sideFirst && c>=4 ? (c<6 ? c+2:c-2):c]}
+        backend.process?(context,channels,8,pair,1)
+        return (pair[0],pair[1])
+    }
+    @inline(__always) func downmix(_ input:UnsafePointer<Float>,sideFirst:Bool)->(Float,Float){
+        func clean(_ i:Int)->Float {input[i].isFinite ? max(-8,min(8,input[i])):0}
+        return ((clean(0)+0.7071*(clean(2)+clean(4)+clean(6))+0.5*clean(3))*0.33,
+                (clean(1)+0.7071*(clean(2)+clean(5)+clean(7))+0.5*clean(3))*0.33)
     }
     @inline(__always) func frame(_ left:Float,_ right:Float)->(Float,Float){
         backend.stereo?(context,left,right,pair)

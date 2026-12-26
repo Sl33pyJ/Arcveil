@@ -101,6 +101,13 @@ struct MeterView<Content:View>:View {
             }
         }
     }
+    func channelStatus(_ id:String)->String {
+        guard let route=routes[id] else{return "Waiting for source audio on the selected input"}
+        let mask=route.engine.channelActivity.load(ordering:.relaxed)
+        let names=["FL","FR","C","LFE","RL","RR","SL","SR"]
+        let active=names.enumerated().filter{mask & (1 << $0.offset) != 0}.map(\.element)
+        return "\(route.inputChannels)-channel capture · " + (active.isEmpty ? "silent":active.joined(separator:" "))
+    }
     var hasRoutes: Bool { !routes.isEmpty }
     var onRefresh: (() -> Void)?
     private var device: UInt32 = 0
@@ -161,6 +168,7 @@ struct MeterView<Content:View>:View {
     }
     func togglePause() {
         paused.toggle()
+        if paused {Outputs.restoreSystemOutput()}
         refresh()
     }
     func sync() {
@@ -193,7 +201,7 @@ struct MeterView<Content:View>:View {
     func refresh() {
         guard !preview else { return }
         defer { onRefresh?() }
-        let current = Hardware.device
+        let current = Outputs.playback()
         let frequency = Hardware.read(current,kAudioDevicePropertyNominalSampleRate,0.0)
         if current != device || frequency != rate {
             shutdown()
@@ -221,7 +229,7 @@ struct MeterView<Content:View>:View {
             warning = "Quit the other audio mixer before connecting a source."
             return
         }
-        for id in Array(routes.keys) where !selected.contains(id) || routes[id]?.ids != visible.first(where:{$0.id==id})?.processes {
+        for id in Array(routes.keys) where !selected.contains(id) || routes[id]?.ids != visible.first(where:{$0.id==id})?.processes || routes[id]?.inputUID != (mix(id).inputDevice ?? "") || routes[id]?.sideFirst != (mix(id).sideFirst ?? false) {
             levels.removeValue(forKey:id)
             sourceSignals.removeValue(forKey:id)
             samples.removeValue(forKey:id)
@@ -236,7 +244,7 @@ struct MeterView<Content:View>:View {
                 if let route = routes[id] {
                     if route.engine.incompatible.load(ordering:.relaxed) ||
                         (Date().timeIntervalSince(route.start)>3 && route.stalled()) {
-                        throw RouteError(message:"No compatible stereo stream. Check audio recording permission and output.")
+                        throw RouteError(message:"No compatible input stream. Check source output, audio recording permission and the 7.1 input device.")
                     }
                 } else if testing {
                     routes[id] = try Route(item,device:device,rate:rate,mix:mix(id),silent:solo != nil && solo != id,testing:testing)

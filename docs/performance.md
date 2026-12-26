@@ -40,7 +40,7 @@ swiftc -O Sources/Space.swift Sources/Reflection.swift Sources/EarData.swift Sou
 build/check
 for test in Fit WindowCheck Release; do
   swiftc -target arm64-apple-macos15.0 $(ls Sources/*.swift | grep -v /main.swift) Tests/$test.swift -o build/$test
-  build/$test 0.10.0
+  build/$test 0.11.0
 done
 python3 scripts/check-platforms.py
 ```
@@ -48,3 +48,9 @@ python3 scripts/check-platforms.py
 On Debian 12 x86-64 under emulation, two synthetic streams ran through isolated PipeWire and PulseAudio sessions. Muting the first reduced its peak to zero while the second stayed at 0.1665. Changing the second raised its peak to 0.1910 while the first stayed silent. Routing cleanup, X11 interface checks and portable update tests passed.
 
 The Linux tests use a virtual output. Physical devices, native Wayland and Bazzite still need verification. For a useful performance report include the app version, platform, audio server, sample rate, connected source count, modes, output device and animation settings.
+
+## Discrete input in 0.11.0
+
+The eight-channel 48 kHz benchmark measured **10.90 ms** for Studio and **10.85 ms** for Room per second of input on the Apple M4 Pro. This is optimized offline processing, with one warm-up and five timed passes of 128-frame blocks. Initialization, capture, output, scheduling and interface drawing are excluded. It is not a measurement of listening latency or whole-app CPU usage.
+
+Reproduce with `Tests/MultichannelBenchmark.swift` and the same DSP source list above. Live native routing preserved eight isolated input channels through a BlackHole 16-channel process tap. An IINA fixture also delivered all eight channels. On isolated Linux sound servers, eight-channel output checks passed with PipeWire and PulseAudio. A rear-only eight-channel source remained audible while an independent stereo source was muted. Physical IEM listening and actual game output remain separate checks.

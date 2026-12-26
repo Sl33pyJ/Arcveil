@@ -7,7 +7,7 @@ A per-app stereo mixer for Linux desktops. Built in C++17 and Qt with a separate
 
 ## Install the preview
 
-[Download the x86-64 preview](https://github.com/Sl33pyJ/Arcveil/releases/tag/v0.10.0) for a modern glibc desktop (2.36 or newer). Use Desktop Mode on Bazzite. Start with **Arcveil-x86_64.AppImage**. Keep the file in a permanent location if using Launch at login.
+[Download the x86-64 preview](https://github.com/Sl33pyJ/Arcveil/releases/tag/v0.11.0) for a modern glibc desktop (2.36 or newer). Use Desktop Mode on Bazzite. Start with **Arcveil-x86_64.AppImage**. Keep the file in a permanent location if using Launch at login.
 
 ```sh
 chmod +x Arcveil-x86_64.AppImage
@@ -62,6 +62,8 @@ make -C linux test
 Python reads the shared KEMAR coefficients in `Sources/EarData.swift` at build time. See [NOTICE](../NOTICE). For a portable directory use `bash linux/package.sh` on Debian 12. To also build an AppImage, install squashfs-tools and supply an absolute path to a verified [type-2 runtime](https://github.com/AppImage/type2-runtime) matching the target CPU in `RUNTIME`. The bundles contain Debian package versions and notices under `licenses/`.
 
 ## Verification
+
+[Discrete 7.1 setup and channel tests](../docs/multichannel.md). Physical output sliders now appear above app sources. Each source has a hide control beside its link button.
 
 Run the following as a non-root test user in a disposable Linux environment with D-Bus, PipeWire, WirePlumber, pipewire-pulse, PulseAudio, pacat, Xvfb, xauth, xdotool and DejaVu Sans. The utility tests additionally use Debian packages python3-dbus and python3-gi to provide two mock MPRIS players. The GUI check expects a 1× X11 desktop. The scripts start isolated servers with a dummy output.
 

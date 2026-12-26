@@ -122,6 +122,7 @@ struct Panel: View {
                         if !mixer.warning.isEmpty {
                             Text(mixer.warning).font(.callout).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
                         }
+                        if !inputs && !mixer.preview { OutputControls { mixer.refresh() } }
                         if mediaWidget && !inputs { MediaWidget(preview:mixer.preview) }
                         HStack {
                             Text(inputs ? "INPUTS":"SOURCES").font(.system(size:10,weight:.bold,design:.monospaced)).tracking(1.3).foregroundStyle(ice)
@@ -235,6 +236,7 @@ struct Panel: View {
                 IconAction(glyph:linked ? "link.circle.fill":"plus.circle",label:linked ? "Disconnect":"Connect to mixer",active:linked) {
                     withAnimation(motion) { mixer.toggle(id); expanded = linked ? nil:id }
                 }
+                IconAction(glyph:"eye.slash",label:"Hide \(app.name)") { withAnimation(motion) {visibility.set(app,hidden:true)} }
             }
             if linked {
                 HStack(spacing:8) {
@@ -253,6 +255,12 @@ struct Panel: View {
                     }
                 }
                 if expanded==id {
+                    ChannelInputControls(mix:Binding(get:{mixer.mix(id)},set:{next in mixer.update(id){$0=next}}))
+                    if m.inputDevice != nil {
+                        MeterView(readout:mixer.readout) {
+                            Text(mixer.channelStatus(id)).font(.caption2.monospaced()).foregroundStyle(.secondary)
+                        }
+                    }
                     VStack(spacing:9) {
                         HStack(spacing:4) {
                             ForEach(Scene.allCases,id:\.rawValue) { scene in
@@ -270,11 +278,11 @@ struct Panel: View {
                             }
                         }.background(StretchSelection(index:Int(m.scene.rawValue),tint:tint,moves:motion != nil))
                         HStack {
-                            Text(m.scene.hint).font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading).fixedSize(horizontal:false,vertical:true)
+                            Text(m.inputDevice == nil ? m.scene.hint:m.mode>=2 ? "Eight discrete speakers rendered to headphones.":"Stereo fold-down of the eight-channel source.").font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading).fixedSize(horizontal:false,vertical:true)
                             Info("Listening modes","Direct plays stereo with your volume setting. Native preserves existing binaural cues. Studio and Room render virtual speakers through fitted ear filters. These controls affect only this app.")
                         }
                         if m.mode>=2 {
-                            SurroundTuner(tune:Binding(get:{mixer.mix(id).spatialTune},set:{next in mixer.update(id){$0.tuning=next}}))
+                            SurroundTuner(tune:Binding(get:{mixer.mix(id).spatialTune},set:{next in mixer.update(id){$0.tuning=next}}),multichannel:m.inputDevice != nil)
                         }
                     }.transition(motion == nil ? .identity : .opacity.combined(with:.scale(scale:0.94,anchor:.top)))
                 }

@@ -100,6 +100,7 @@ struct SurroundOrbit:View {
 }
 struct SurroundTuner:View {
     @Binding var tune:SpatialTune
+    var multichannel=false
     @State private var group=0
     @State private var plain=false
     @State private var level=0.12
@@ -143,7 +144,7 @@ struct SurroundTuner:View {
                 }
             }
             HStack {
-                Text("Stereo capture · virtual front pair").font(.system(size:10)).foregroundStyle(.secondary)
+                Text(multichannel ? "Discrete 7.1 · headphone rendering":"Stereo capture · virtual front pair").font(.system(size:10)).foregroundStyle(.secondary)
                 Spacer()
                 Button("Reset"){tune = .fitted}.font(.caption).buttonStyle(Bloom(color:palette.accent))
             }

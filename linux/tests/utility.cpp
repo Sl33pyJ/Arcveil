@@ -3,7 +3,7 @@
 #undef main
 #include <iostream>
 int main(int argc,char **argv){
-    if((argc==5 && !strcmp(argv[1],"--stream")) || (argc==2 && !strcmp(argv[1],"--surround-test")))return arcveil_entry(argc,argv);
+    if((argc==6 && !strcmp(argv[1],"--stream")) || (argc==2 && !strcmp(argv[1],"--surround-test")))return arcveil_entry(argc,argv);
     QApplication app(argc,argv);
     app.setOrganizationName("sl33py_builds");app.setApplicationName("Arcveil");
     qputenv("ARCVEIL_HEAD_DATA","../Core/Data/kemar.head");

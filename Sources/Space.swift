@@ -19,6 +19,8 @@ struct Mix: Codable, Equatable {
     var width = 1.0
     var mute = false
     var tuning:SpatialTune?
+    var inputDevice:String?
+    var sideFirst:Bool?
     var spatialTune:SpatialTune { tuning?.normalized ?? (mode==3 ? .room:.fitted) }
     var scene: Scene { Scene(rawValue: mode) ?? .direct }
     func packed(silent: Bool) -> UInt64 {
@@ -31,6 +33,7 @@ struct Mix: Codable, Equatable {
 final class Space: @unchecked Sendable {
     let controls: Atomic<UInt64>
     var probe: SignalProbe?
+    var multichannelProbe:MultichannelProbe?
     let peak = Atomic<UInt32>(0)
     // Keep brief attacks between UI meter samples. Audio is never modified.
     let attack = Atomic<UInt32>(0)
@@ -38,6 +41,7 @@ final class Space: @unchecked Sendable {
     private var cooldown = 0
     private let sampleRate:Float
     let blocks = Atomic<Int>(0)
+    let channelActivity = Atomic<UInt32>(0)
     let incompatible = Atomic<Bool>(false)
     private var limiting: Float = 1
     let head:HeadRenderer
@@ -54,23 +58,27 @@ final class Space: @unchecked Sendable {
     }
     func updateSpatial(_ mix:Mix){if mix.mode>=2{head.request(mix.spatialTune)}}
 
-    func render(_ input: UnsafePointer<Float>, _ output: UnsafeMutablePointer<Float>, _ count: Int) {
+    func render(_ input: UnsafePointer<Float>, _ output: UnsafeMutablePointer<Float>, _ count: Int, channels:Int = 2, sideFirst:Bool = false) {
         let word = controls.load(ordering: .relaxed)
         let mode = word & 15
         let spatial = mode >= 2
         let level = Float((word>>4)&4095)/1000
         let target:Float=spatial && head.ready ? 1:0
         var maxPeak: Float = 0
+        var activity:UInt32=0
         for i in 0..<count {
-            let l = input[2*i].isFinite ? max(-8,min(8,input[2*i])) : 0
-            let r = input[2*i+1].isFinite ? max(-8,min(8,input[2*i+1])) : 0
+            let l = input[channels*i].isFinite ? max(-8,min(8,input[channels*i])) : 0
+            let r = input[channels*i+1].isFinite ? max(-8,min(8,input[channels*i+1])) : 0
+            if channels>=8 {for c in 0..<8 where abs(input[channels*i+c])>0.0001 {activity |= 1 << c}}
+            let surround=channels>=8
+            let dry=surround ? head.downmix(input+channels*i,sideFirst:sideFirst):(l,r)
             gain += smooth*(level-gain)
             if abs(level-gain)<max(0.00004, Float.ulpOfOne/smooth) { gain = level }
-            var a = l, b = r
+            var a = dry.0, b = dry.1
             blend += smooth*(target-blend)
             if abs(target-blend)<max(0.00005,Float.ulpOfOne/smooth){blend=target}
             if blend>0 {
-                let rendered=head.frame(l,r)
+                let rendered=surround ? head.multichannel(input+channels*i,sideFirst:sideFirst):head.frame(l,r)
                 a += (rendered.0-a)*blend;b += (rendered.1-b)*blend
             }
             a *= gain; b *= gain
@@ -85,7 +93,8 @@ final class Space: @unchecked Sendable {
             output[2*i] = a*trim; output[2*i+1] = b*trim
             maxPeak = max(maxPeak,magnitude*trim)
         }
-        probe?.measure(input,output,count)
+        if channels==2 {probe?.measure(input,output,count)}
+        else if channels>=8 {multichannelProbe?.measure(input,output,count,channels)}
         peak.store(maxPeak.bitPattern, ordering: .relaxed)
         cooldown = max(0,cooldown-count)
         if cooldown == 0 && maxPeak > max(0.008,reference*1.65) {
@@ -94,6 +103,7 @@ final class Space: @unchecked Sendable {
         }
         let response:Float = maxPeak > reference ? 0.045 : 0.22
         reference += min(1,Float(count)/(sampleRate*response))*(maxPeak-reference)
+        channelActivity.store(activity,ordering:.relaxed)
         blocks.wrappingAdd(1, ordering: .relaxed)
     }
 }
@@ -115,4 +125,30 @@ final class SignalProbe: @unchecked Sendable {
         change.wrappingAdd(Int64(difference*1e9),ordering:.relaxed)
         frames.wrappingAdd(Int64(count),ordering:.relaxed)
     }
+}
+
+final class EnergyCell:@unchecked Sendable {let value=Atomic<Int64>(0)}
+final class MultichannelProbe:@unchecked Sendable {
+    let extra=(0..<8).map{_ in EnergyCell()}
+    let input=(0..<8).map{_ in EnergyCell()},output=(0..<2).map{_ in EnergyCell()}
+    let frames=Atomic<Int>(0)
+    func measure(_ source:UnsafePointer<Float>,_ target:UnsafePointer<Float>,_ count:Int,_ channels:Int){
+        for c in 0..<8 {
+            var sum:Float=0
+            for i in 0..<count {let v=source[i*channels+c];if v.isFinite{sum+=v*v}}
+            input[c].value.wrappingAdd(Int64(sum*1e9),ordering:.relaxed)
+        }
+        if channels>8 {for c in 8..<min(16,channels) {
+            var sum:Float=0
+            for i in 0..<count {let v=source[i*channels+c];if v.isFinite{sum+=v*v}}
+            extra[c-8].value.wrappingAdd(Int64(sum*1e9),ordering:.relaxed)
+        }}
+        for c in 0..<2 {
+            var sum:Float=0
+            for i in 0..<count {let v=target[i*2+c];if v.isFinite{sum+=v*v}}
+            output[c].value.wrappingAdd(Int64(sum*1e9),ordering:.relaxed)
+        }
+        frames.wrappingAdd(count,ordering:.relaxed)
+    }
+    func totals()->[Int64]{(input+output).map{$0.value.load(ordering:.relaxed)}}
 }

@@ -159,6 +159,7 @@ class Mixer:public QWidget {
         auto get=[&](QString k,QVariant d){return prefs.value(key(id)+k,prefs.value("defaults/"+k,d));};
         Mix m{qBound(0,get("mode",0).toInt(),3),qBound(0.f,get("volume",.75).toFloat(),1.f),
                 qBound(0.f,get("depth",.5).toFloat(),1.f),qBound(.7f,get("width",1).toFloat(),1.3f)};
+        m.discrete=get("discrete",false).toBool();m.sideFirst=get("sideFirst",false).toBool();
         auto values=get("tuning",QVariantList{}).toList();
         if(values.size()==29){m.customized=true;for(int i=0;i<29;i++)m.tuning[i]=values[i].toFloat();}
         return m;
@@ -173,6 +174,7 @@ class Mixer:public QWidget {
         auto &a=states[id]; auto k=key(id);
         prefs.setValue(k+"mode",a.mix.mode);prefs.setValue(k+"volume",a.mix.volume);
         prefs.setValue(k+"width",a.mix.width);prefs.setValue(k+"depth",a.mix.depth);
+        prefs.setValue(k+"discrete",a.mix.discrete);prefs.setValue(k+"sideFirst",a.mix.sideFirst);
         prefs.setValue(k+"mute",a.mute);prefs.setValue(k+"link",a.link);
         if(a.mix.customized){QVariantList v;for(float x:a.mix.tuning)v<<x;prefs.setValue(k+"tuning",v);}
         if(a.route)a.route->change(effective(id));
@@ -197,13 +199,13 @@ class Mixer:public QWidget {
             if(warning.isEmpty()) {warning="Audio unavailable. Check PipeWire Pulse and the default output."; rebuild();}
             return;
         }
-        bool redraw=current.apps.keys()!=s.apps.keys() || current.label!=s.label;
+        bool redraw=current.apps.keys()!=s.apps.keys() || current.label!=s.label || current.outputs!=s.outputs;
         auto old=warning;
         current=s;warning.clear();
         for(auto id:states.keys()){
             if(!s.apps.contains(id))blocked.remove(id);
             auto &a=states[id];
-            if(a.route && (pause || !a.link || !s.apps.contains(id) || a.route->output!=s.output)){
+            if(a.route && (pause || !a.link || !s.apps.contains(id) || a.route->output!=s.output || a.route->channels!=(a.mix.discrete?8:2))){
                 release(id,s);redraw=true;
             }
         }
@@ -338,13 +340,14 @@ void Mixer::source(QVBoxLayout *box,QString id){
     if(!icon.isNull())label(h,"")->setPixmap(icon.pixmap(20,20));else label(h,"♫",16);
     auto name=label(h,fontMetrics().elidedText(app.name,Qt::ElideRight,144),14,true);
     name->setToolTip(app.name);h->addStretch();
-    auto hide=button(h,"◉","Hide source",[this,id]{hideSource(id,true);});hide->setFixedWidth(27);
+
     if(a.link && !blocked.contains(id) && !pause){
         button(h,modes[a.mix.mode],tips[a.mix.mode],[this,id]{drawerChanged=true;states[id].expanded=!states[id].expanded;rebuild();},a.expanded);
         button(h,"S","Solo among linked apps",[this,id]{solo=solo==id?QString():id;mixAll();rebuild();},solo==id);
     }
     button(h,blocked.contains(id)?"Retry":a.link?"−":"+",
         a.link?"Release stream":"Link this app",[this,id]{link(id);});
+    button(h,"◌","Hide source",[this,id]{hideSource(id,true);})->setFixedWidth(27);
     if(a.link){
         auto line=row(v);
         button(line,a.mute?"Muted":"Mute","Toggle mute",[this,id]{states[id].mute=!states[id].mute;apply(id);rebuild();},a.mute);
@@ -352,6 +355,16 @@ void Mixer::source(QVBoxLayout *box,QString id){
         info(line,"The slider sets this app’s level. The filled portion glows with this app’s audio.");
 
         if(a.expanded) {
+            auto input=row(v);label(input,"Discrete 7.1 input",11,true);
+            info(input,"This creates an eight-channel app output. Select 7.1 speakers in the source app. Restart playback if it does not renegotiate. Stereo sources are not discrete surround; server remixing can fill extra channels. The source channel count below reports what the app actually sends.");
+            input->addStretch();auto toggle=new Switch(look.c[1]);toggle->setChecked(a.mix.discrete);toggle->setAccessibleName("Discrete 7.1 input");input->addWidget(toggle);
+            connect(toggle,&QCheckBox::toggled,this,[this,id](bool enabled){states[id].mix.discrete=enabled;if(enabled)states[id].mix.mode=2;apply(id);poll();rebuild();});
+            if(a.mix.discrete){
+                label(v,QString("Source reports %1 channels · select 7.1 in the app").arg(app.nativeChannels),10)->setWordWrap(true);
+                if(a.route)label(v,"Output device: "+a.route->sink,10)->setWordWrap(true);
+                auto order=row(v);label(order,"Channel order",11);auto choice=new QComboBox;choice->addItems({"WAV / Windows","Side surrounds first"});choice->setCurrentIndex(a.mix.sideFirst?1:0);order->addWidget(choice,1);
+                connect(choice,qOverload<int>(&QComboBox::activated),this,[this,id](int n){states[id].mix.sideFirst=n==1;apply(id);});
+            }
             int from=priorMode.contains(id)?priorMode.take(id):a.mix.mode;
             auto rail=new PresetRail(look.motion?from:a.mix.mode,a.mix.mode,look.c[a.mix.mode==3?3:13+a.mix.mode]);
             v->addWidget(rail);
@@ -509,7 +522,7 @@ void Mixer::tuningUI(QVBoxLayout *box,QString id){
         auto number=label(r,QString::number(values[knob.index],'f',scale==1?0:2)+knob.unit,11);number->setFixedWidth(53);
         connect(f,&QSlider::valueChanged,this,[=](int n){set(knob.index,float(n/scale));number->setText(QString::number(n/scale,'f',scale==1?0:2)+knob.unit);});
     }
-    auto footer=row(box);label(footer,"Stereo capture · virtual front pair",10);footer->addStretch();
+    auto footer=row(box);label(footer,mix.discrete?"Discrete 7.1 · headphone rendering":"Stereo capture · virtual front pair",10);footer->addStretch();
     button(footer,"Reset","Reset headphone tuning",[this,id]{
         if(id=="__defaults__")prefs.remove("defaults/tuning");
         else{auto &m=states[id].mix;m.tuning=Mix{}.tuning;m.customized=false;prefs.remove(key(id)+"tuning");apply(id);}
@@ -623,7 +636,7 @@ void Mixer::options(QVBoxLayout *box){
             }
             if(!ok){login->setChecked(!on);QMessageBox::warning(this,"Arcveil","Could not change startup. Check the install path and permissions.");}
         });
-        label(box,"Arcveil   ·   0.10.0",16,true);
+        label(box,"Arcveil   ·   0.11.0",16,true);
         choice("Check for updates","frequency",{"Manually","Daily","Weekly","Every two weeks","Monthly"},2);
         label(box,updateText)->setWordWrap(true);
         if(!installed && updater.state()==QProcess::NotRunning){
@@ -684,6 +697,16 @@ void Mixer::render(){
             auto out=label(text,fontMetrics().elidedText(current.label.isEmpty()?"Connecting…":current.label,Qt::ElideRight,220),13,true);
             out->setToolTip(current.label);
             dna(line,total)->setFixedWidth(123);box->addWidget(card);
+        }
+        if(!inputs){
+            for(auto entry:current.outputs){
+                auto d=entry.toObject();auto name=d["name"].toString(),description=d["description"].toString();
+                auto device=row(box);
+                button(device,name==current.output?"●":"○","Use "+description,[this,name]{ctl({"set-default-sink",name});poll();},name==current.output)->setFixedWidth(28);
+                label(device,fontMetrics().elidedText(description,Qt::ElideRight,140),11)->setFixedWidth(140);
+                auto volume=d["volume"].toObject();double sum=0;for(auto v:volume)sum+=v.toObject()["value"].toDouble();int value=volume.isEmpty()?0:qRound(sum/volume.size()/65536*100);
+                slider(device,qMin(value,100),0,100,description+" volume",[name](int n){ctl({"set-sink-volume",name,QString::number(n)+"%"});});
+            }
         }
         if(!inputs && prefs.value("mediaWidget",false).toBool())playerUI(box);
         auto title=row(box);
@@ -809,9 +832,9 @@ Mixer::Mixer() {
 
 int main(int argc,char **argv){
     if(argc==2 && !strcmp(argv[1],"--surround-test"))return headphonePreview(getenv("ARCVEIL_HEAD_DATA"));
-    if(argc==5 && !strcmp(argv[1],"--stream")){
+    if(argc==6 && !strcmp(argv[1],"--stream")){
         prctl(PR_SET_PDEATHSIG,SIGTERM);
-        return bridge(argv[2],argv[3],argv[4]);
+        return bridge(argv[2],argv[3],argv[4],atoi(argv[5]));
     }
     QApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
     QApplication app(argc,argv);

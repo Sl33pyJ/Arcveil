@@ -79,12 +79,12 @@ extension Panel {
             Divider()
             Label(mixer.output.isEmpty ? "System default" : mixer.output,systemImage:"hifispeaker.2")
                 .font(.headline).fixedSize(horizontal:false,vertical:true)
-            Text("Follows your Mac’s output. Solo affects connected apps only. Click the link beside an app to disconnect it.")
+            Text("Uses your selected physical output. Solo affects connected apps only. Click the link beside an app to disconnect it.")
                 .font(.callout).foregroundStyle(.secondary)
             Divider()
             HStack {
                 Text("New source defaults").font(.headline)
-                Info("New source defaults","Direct keeps original stereo. Arena preserves cues in binaural recordings. Studio adds a small room and Cinema a larger one. Reset returns new apps to Direct at 75%.")
+                Info("New source defaults","Direct keeps original stereo. Native preserves binaural cues. Studio and Room render virtual speakers. Discrete 7.1 requires separately supplied channels. Reset returns new apps to Direct at 75%.")
                 Spacer()
                 Button("Reset") { mixer.defaults = Mix() }.buttonStyle(Bloom(color:ice)).foregroundStyle(ice)
             }
@@ -133,7 +133,7 @@ struct GeneralOptions: View {
             Text("Use Tab to focus a slider and ← or → to fine-tune by 1%. Press Esc to dismiss the mixer.")
                 .font(.callout).foregroundStyle(.secondary)
             Divider()
-            Label("Arcveil 0.10.0",systemImage:"waveform").font(.headline)
+            Label("Arcveil 0.11.0",systemImage:"waveform").font(.headline)
             Text("Made by sl33py_builds · GPLv3").font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("GitHub") { NSWorkspace.shared.open(URL(string:"https://github.com/Sl33pyJ/Arcveil")!) }.buttonStyle(Bloom(color:tint)).foregroundStyle(tint)

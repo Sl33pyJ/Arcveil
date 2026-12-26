@@ -48,7 +48,7 @@ import SwiftUI
         if !panel.isVisible { toggle() }
         return true
     }
-    func applicationWillTerminate(_ notification:Notification) { mixer.shutdown() }
+    func applicationWillTerminate(_ notification:Notification) { mixer.shutdown();Outputs.restoreSystemOutput() }
 }
 
 try MainActor.assumeIsolated {

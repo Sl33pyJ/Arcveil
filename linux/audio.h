@@ -8,20 +8,24 @@
 
 // Isolate each blocking sound-server connection from both Qt and other apps.
 // stdin carries only controls, stdout carries readiness and peak readings.
-inline int bridge(const char *source,const char *output,const char *head_file) {
-    pa_sample_spec spec{PA_SAMPLE_FLOAT32NE,48000,2};
+inline int bridge(const char *source,const char *output,const char *head_file,int channels=2) {
+    pa_sample_spec spec{PA_SAMPLE_FLOAT32NE,48000,uint8_t(channels)},outputSpec{PA_SAMPLE_FLOAT32NE,48000,2};
+    if(channels!=2 && channels!=8)return 7;
+    pa_channel_map mapping;pa_channel_map_parse(&mapping,channels==8?"front-left,front-right,front-center,lfe,rear-left,rear-right,side-left,side-right":"front-left,front-right");
     pa_buffer_attr attr{8192,4096,UINT32_MAX,1024,1024};
     int error=0;
-    auto *in=pa_simple_new(nullptr,"Arcveil DSP",PA_STREAM_RECORD,source,"Monitor",&spec,nullptr,&attr,&error);
+    auto *in=pa_simple_new(nullptr,"Arcveil DSP",PA_STREAM_RECORD,source,"Monitor",&spec,&mapping,&attr,&error);
     if(!in) return 2;
-    auto *out=pa_simple_new(nullptr,"Arcveil DSP",PA_STREAM_PLAYBACK,output,"Arcveil",&spec,nullptr,&attr,&error);
+    auto *out=pa_simple_new(nullptr,"Arcveil DSP",PA_STREAM_PLAYBACK,output,"Arcveil",&outputSpec,nullptr,&attr,&error);
     if(!out) return 3;
+    Mix mix;
+    size_t received=0;
+    while(received<sizeof mix){auto n=read(0,reinterpret_cast<char*>(&mix)+received,sizeof mix-received);if(n<=0)return 8;received+=size_t(n);}
     fcntl(0,F_SETFL,O_NONBLOCK);
     fcntl(1,F_SETFL,O_NONBLOCK);
-    Mix mix;
     Room dsp(0,head_file);
-    if(!dsp.available())return 6;
-    float samples[512],largest=0;
+    if(!dsp.available() || !dsp.prepare(mix))return 6;
+    float input[2048],samples[512],largest=0;
     int tick=0;
     if(write(1,"ready\n",6)!=6) return 4;
     for(;;) {
@@ -29,9 +33,9 @@ inline int bridge(const char *source,const char *output,const char *head_file) {
         ssize_t n;
         while((n=read(0,&next,sizeof next))==sizeof next) mix=next;
         if(n==0) return 0;
-        if(pa_simple_read(in,samples,sizeof samples,&error)<0) break;
+        if(pa_simple_read(in,input,256*channels*sizeof(float),&error)<0) break;
         for(int i=0;i<512;i+=2) {
-            dsp.process(samples[i],samples[i+1],mix);
+            dsp.frame(input+i/2*channels,samples[i],samples[i+1],mix,channels);
             largest=std::max({largest,std::abs(samples[i]),std::abs(samples[i+1])});
         }
         if(pa_simple_write(out,samples,sizeof samples,&error)<0) break;
@@ -55,10 +59,12 @@ inline QByteArray ctl(QStringList args,bool *success=nullptr) {
 
 struct AppAudio {
     QString key,name,icon,identity,binary;
+    int nativeChannels=0;
     QMap<QString,QString> inputs; // stream index to current sink
 };
 struct Snapshot {
     QString output,label;
+    QJsonArray outputs;
     QMap<QString,AppAudio> apps;
     bool valid=false;
 };
@@ -130,6 +136,7 @@ inline Snapshot scan() {
         auto name=obj["name"].toString();
         sinks[obj["index"].toInt()]=name;
         if(name==s.output) s.label=obj["description"].toString();
+        if(!name.startsWith("arcveil_"))s.outputs.append(obj);
     }
     auto data=QJsonDocument::fromJson(ctl({"-f","json","list","sink-inputs"}));
     if(!data.isArray() || s.label.isEmpty() || s.output.startsWith("arcveil_")) return s;
@@ -149,6 +156,7 @@ inline Snapshot scan() {
         auto &app=s.apps[key];
         app.key=key; app.name=name;app.identity=id;
         app.icon=props["application.icon_name"].toString(bin);
+        app.nativeChannels=std::max(app.nativeChannels,obj["channel_map"].toString().split(',').size());
         app.inputs[QString::number(obj["index"].toInt())]=sinks.value(obj["sink"].toInt());
     }
     for(auto it=ready.begin();it!=ready.end();++it)if(!s.apps.contains(it.key()))s.apps[it.key()]=it.value();
@@ -157,6 +165,7 @@ inline Snapshot scan() {
 
 struct Route {
     QString module,sink,output,key;
+    int channels=2;
     QMap<QString,QString> original;
     QProcess worker;
     QByteArray bytes;
@@ -178,15 +187,16 @@ struct Route {
         return true;
     }
     bool start(const AppAudio &app,QString dest,Mix m) {
-        key=app.key; output=dest;
+        key=app.key; output=dest;channels=m.discrete?8:2;
         sink="arcveil_"+QString::number(getpid())+"_"+key;
         module=QString::fromUtf8(ctl({"load-module","module-null-sink","sink_name="+sink,
-            "sink_properties=device.description=Arcveil-"+key.left(5),"rate=48000","channels=2","format=float32le"}));
+            "sink_properties=device.description=Arcveil-"+key.left(5),"rate=48000","channels="+QString::number(channels),"channel_map="+(channels==8?QString("front-left,front-right,front-center,lfe,rear-left,rear-right,side-left,side-right"):QString("front-left,front-right")),"format=float32le"}));
         if(module.isEmpty()) return false;
-        worker.start(QCoreApplication::applicationFilePath(),{"--stream",sink+".monitor",output,qEnvironmentVariable("ARCVEIL_HEAD_DATA")});
-        if(!worker.waitForReadyRead(3500) || worker.readLine()!="ready\n") return false;
+        worker.start(QCoreApplication::applicationFilePath(),{"--stream",sink+".monitor",output,qEnvironmentVariable("ARCVEIL_HEAD_DATA"),QString::number(channels)});
+        if(!worker.waitForStarted(2500))return false;
+        change(m);worker.waitForBytesWritten(1000);
+        if(!worker.waitForReadyRead(15000) || worker.readLine()!="ready\n") return false;
         last.start();
-        change(m);
         return attach(app);
     }
     void meter() {

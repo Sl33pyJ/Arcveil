@@ -1,10 +1,10 @@
-![Arcveil · Ember 0.10.0 · Per-app audio for macOS and Linux](Art/Ember.svg)
+![Arcveil · Ember 0.11.0 · Per-app audio for macOS and Linux](Art/Ember.svg)
 
 <p align="center">
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.10.0/Arcveil-0.10.0-arm64.zip"><b>Download for Mac</b></a>　·　
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.10.0/Arcveil-x86_64.AppImage"><b>Linux AppImage</b></a>　·　
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.10.0/Arcveil-x86_64.tar.gz">Portable Linux</a>　·　
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.10.0/SHA256SUMS">Checksums</a>
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.11.0/Arcveil-0.11.0-arm64.zip"><b>Download for Mac</b></a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.11.0/Arcveil-x86_64.AppImage"><b>Linux AppImage</b></a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.11.0/Arcveil-x86_64.tar.gz">Portable Linux</a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.11.0/SHA256SUMS">Checksums</a>
 </p>
 
 **Turn down a browser, bring a vocal forward, or listen to one app on its own.** Arcveil keeps a separate mix for each linked app in your menu bar or desktop tray. Audio stays on your computer. No subscription or account required.
@@ -38,7 +38,11 @@ Use compact mode, lower the icon refresh rate or switch animation off.
 
 *The animation uses the macOS interface with simulated audio levels. Linux uses native Qt controls and desktop compositing.*
 
-## New in 0.10.0
+## New in 0.11.0
+
+- **Discrete multichannel input** with reversible speaker-layout preparation on macOS and eight-channel sinks on Linux.
+- **Physical output controls** above the app mixer, including hardware volume where supported.
+- **One-click source hiding** beside each link button. Hidden apps keep their mix.
 
 **Measured headphone rendering, independent tuning and a rotating surround test.** The new shared core adapts Recall’s open-source renderer.
 
@@ -94,7 +98,9 @@ Open desktop apps now appear before playback, ready to link and configure. Saved
 
 Arcveil now adapts [Recall’s open-source surround renderer](https://github.com/AsherJN/recall/blob/main/scripts/surround_model.h), contributed by SteamDriver’s @Seglats. It combines measured KEMAR head responses, ear timing and level differences, minimum-phase filters and a feedback delay network. Position, height, ear cues, room decay and tone are independently adjustable for each source. A quiet rotating knock test lets you compare Surround and Plain without changing your system volume.
 
-**Live capture is stereo on both platforms.** Studio and Room render a virtual front speaker pair. The shared core and rotating test support supplied 7.1 channels, but Arcveil does not obtain separate rear or height channels from a stereo capture. Recall’s Wine driver supplies true 7.1 to its renderer. Use **Native** for its already-rendered output to preserve those directional cues. This is not an Atmos decoder and cannot guarantee identical perception for every listener.
+**Discrete 7.1 input is now available per source.** On macOS, enable it in the source drawer and send that app to an installed 8-channel or 16-channel virtual device. Arcveil preserves the device stream and renders the first eight channels to your selected physical output. Your existing stereo sources keep their own routes. On Linux, enabling it creates an eight-channel app sink. The source must actually send 7.1; stereo remains stereo and sound-server remixing is not discrete surround.
+
+[7.1 setup and live-test details](docs/multichannel.md). Direct and Native fold multichannel input to stereo. Studio and Room render the individual speakers through HRTFs. Already-binaural output should use Native with discrete input disabled. This is not an Atmos decoder and cannot guarantee identical perception for every listener.
 
 [Renderer attribution and implementation notes](Core/NOTICE.txt)
 

@@ -85,24 +85,37 @@ final class Route: @unchecked Sendable {
     private var token: AudioDeviceIOProcID?
     let engine: Space
     let ids: [AudioObjectID]
+    let inputUID:String
+    let inputChannels:Int
+    let sideFirst:Bool
     private(set) var start = Date()
     init(_ source: Source, device: AudioObjectID, rate: Double, mix: Mix, silent: Bool, testing: Bool = false) throws {
         guard (8000...384000).contains(rate) else { throw RouteError(message:"Select a valid stereo output.") }
         ids = source.processes
+        inputUID=mix.inputDevice ?? "";sideFirst=mix.sideFirst ?? false
         engine = Space(rate: rate, mix: mix, silent: silent)
         if mix.mode>=2 && !engine.head.ready { throw RouteError(message:"The headphone renderer could not load its bundled data.") }
-        if testing { engine.probe = SignalProbe() }
+        if testing { engine.probe = SignalProbe();engine.multichannelProbe=MultichannelProbe() }
         func check(_ code: OSStatus, _ label: String) throws {
             if code != 0 { throw RouteError(message: "\(label) failed (\(code)). Check System Audio Recording access.") }
         }
         let uid = Hardware.string(device,kAudioDevicePropertyDeviceUID)
         guard !uid.isEmpty, (8000...384000).contains(rate) else { throw RouteError(message:"Select a stereo output in macOS.") }
-        let desc = CATapDescription(stereoMixdownOfProcesses: ids)
+        let desc = inputUID.isEmpty ? CATapDescription(stereoMixdownOfProcesses: ids):CATapDescription(processes:ids,deviceUID:inputUID,stream:0)
+        let captureUID=inputUID
+        inputChannels=captureUID.isEmpty ? 2:(Outputs.devices().first{$0.uid==captureUID}?.channels ?? 0)
+        guard inputUID.isEmpty || inputChannels>=8 else {throw RouteError(message:"Choose an available 8-channel or 16-channel virtual input device.")}
         desc.name = "Arcveil · " + source.name
         desc.isPrivate = true
         desc.muteBehavior = .mutedWhenTapped
         do {
             try check(AudioHardwareCreateProcessTap(desc,&tap),"Capture")
+            if !inputUID.isEmpty {
+                let format=Hardware.read(tap,kAudioTapPropertyFormat,AudioStreamBasicDescription())
+                guard Int(format.mChannelsPerFrame)==inputChannels,format.mBitsPerChannel==32,format.mFormatID==kAudioFormatLinearPCM,
+                      format.mFormatFlags & kAudioFormatFlagIsFloat != 0,format.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0,
+                      format.mSampleRate==rate else{throw RouteError(message:"7.1 input and playback must use the same sample rate and one interleaved Float32 stream. Set both devices to 48 kHz in Audio MIDI Setup.")}
+            }
             let config: [String:Any] = [
                 kAudioAggregateDeviceNameKey:desc.name, kAudioAggregateDeviceUIDKey:UUID().uuidString,
                 kAudioAggregateDeviceIsPrivateKey:true, kAudioAggregateDeviceIsStackedKey:false,
@@ -112,17 +125,17 @@ final class Route: @unchecked Sendable {
                 kAudioAggregateDeviceTapListKey:[[kAudioSubTapUIDKey:desc.uuid.uuidString,kAudioSubTapDriftCompensationKey:true]]
             ]
             try check(AudioHardwareCreateAggregateDevice(config as CFDictionary,&aggregate),"Output")
-            let dsp = engine
+            let dsp = engine,channelCount=inputChannels,swap=mix.sideFirst ?? false
             try check(AudioDeviceCreateIOProcIDWithBlock(&token,aggregate,nil) { _,input,_,output,_ in
                 let ins = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating:input))
                 let outs = UnsafeMutableAudioBufferListPointer(output)
-                guard let src = ins.last, let dest = outs.first, src.mNumberChannels == 2, dest.mNumberChannels == 2,
-                      let x = src.mData, let y = dest.mData, src.mDataByteSize == dest.mDataByteSize,
+                guard let src = ins.last, let dest = outs.first, Int(src.mNumberChannels) == channelCount, dest.mNumberChannels == 2,
+                      let x = src.mData, let y = dest.mData, src.mDataByteSize / UInt32(channelCount) == dest.mDataByteSize / 2,
                       src.mDataByteSize > 0 else {
                     dsp.incompatible.store(true,ordering:.relaxed)
                     return
                 }
-                dsp.render(x.assumingMemoryBound(to:Float.self), y.assumingMemoryBound(to:Float.self),Int(src.mDataByteSize)/8)
+                dsp.render(x.assumingMemoryBound(to:Float.self), y.assumingMemoryBound(to:Float.self),Int(dest.mDataByteSize)/8,channels:channelCount,sideFirst:swap)
             },"Audio callback")
             try check(AudioDeviceStart(aggregate,token),"Playback")
             start = Date()

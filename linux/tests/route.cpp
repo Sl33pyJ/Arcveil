@@ -1,15 +1,18 @@
 #include "../audio.h"
 #include <cassert>
 int main(int argc,char **argv) {
-    if(argc==5) return bridge(argv[2],argv[3],argv[4]);
+    if(argc==6) return bridge(argv[2],argv[3],argv[4],atoi(argv[5]));
     QCoreApplication app(argc,argv);
     qputenv("ARCVEIL_HEAD_DATA","../Core/Data/kemar.head");
     auto s=scan();
     assert(s.valid && s.apps.size()==2);
     Route a,b;
-    auto first=s.apps.first(),second=s.apps.last();
+    AppAudio first,second;for(auto a:s.apps){if(a.name=="First")first=a;if(a.name=="Second")second=a;}
+    assert(!first.key.isEmpty() && !second.key.isEmpty());
     assert(a.start(first,s.output,Mix{0,1,.5,1}));
-    assert(b.start(second,s.output,Mix{2,1,.6,1}));
+    Mix secondMix{2,1,.6,1};secondMix.discrete=argc==2 && !strcmp(argv[1],"--eight");
+    printf("Sources %s %d channels, %s %d channels, route %d\n",qPrintable(first.name),first.nativeChannels,qPrintable(second.name),second.nativeChannels,secondMix.discrete?8:2);fflush(stdout);
+    assert(b.start(second,s.output,secondMix));
     auto live=scan();
     assert(live.apps[first.key].inputs.first()==a.sink);
     assert(live.apps[second.key].inputs.first()==b.sink);

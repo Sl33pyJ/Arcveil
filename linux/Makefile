@@ -14,3 +14,6 @@ test: route-test utility-test
 
 spatial.o: ../Core/Spatial.c ../Core/model.h ../Core/Spatial.h ../Core/defaults.h ../Core/Upstream/surround_signal.h
 	$(CC) -std=c11 -D_DEFAULT_SOURCE -O3 -fPIC -fopenmp-simd -ffp-contract=fast -c ../Core/Spatial.c -o $@
+
+multichannel-test: tests/multichannel.cpp audio.h dsp.h spatial.o
+	$(CXX) $(CXXFLAGS) $< spatial.o -pthread -o $@ $(QT)
