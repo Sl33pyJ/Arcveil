@@ -37,10 +37,16 @@ struct Glass: ViewModifier {
         let shape = RoundedRectangle(cornerRadius:radius,style:.continuous)
         if !enabled { content }
         else if solid { content.background(Color(white:0.16),in:shape) }
-        else if #available(macOS 26,*) {
-            content.background { shape.fill(.clear).glassEffect(.clear.tint(tint),in:shape) }
-        } else {
+        else {
+            #if compiler(>=6.2)
+            if #available(macOS 26,*) {
+                content.background { shape.fill(.clear).glassEffect(.clear.tint(tint),in:shape) }
+            } else {
+                content.background(.ultraThinMaterial,in:shape).background(tint,in:shape)
+            }
+            #else
             content.background(.ultraThinMaterial,in:shape).background(tint,in:shape)
+            #endif
         }
     }
 }

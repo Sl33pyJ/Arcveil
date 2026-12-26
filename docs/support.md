@@ -4,6 +4,8 @@ Arcveil's current targets are Apple Silicon on macOS 15+ and x86-64 glibc Linux 
 
 On macOS, allow system audio recording when asked. Device-level microphone gain is shared by all applications; this is not independent per-app microphone processing. The current Mac download is ad hoc signed, not notarized. See the installation guide before opening it.
 
+Native Liquid Glass is used on macOS 26+ with a current Apple SDK. Older macOS versions and older Swift build tools use the material background.
+
 ## If audio stops or changes device
 
 1. Open Settings → Audio → Audio status. Reconnect audio rebuilds linked routes and keeps pins, volume, mute, solo and output choices. A short gap is expected while routes reconnect.

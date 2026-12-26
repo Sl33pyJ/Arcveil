@@ -6,7 +6,10 @@ permissions:
   contents: read
 jobs:
   macos:
-    runs-on: macos-15
+    strategy:
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - name: Native build and regression checks
