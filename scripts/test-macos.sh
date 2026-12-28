@@ -15,3 +15,7 @@ for test in Signal TailResume RoomControls; do
 done
 python3 scripts/check-platforms.py
 codesign --verify --deep --strict build/Arcveil.app
+# Verify replacement using the actual public ZIP produced above.
+version=$(python3 -c 'import re;print(re.search(r"CFBundleShortVersionString</key><string>([0-9.]+)",open("build.sh").read())[1])')
+swiftc -O -target arm64-apple-macos15.0 "${sources[@]}" Tests/Release.swift -o build/test-Release
+build/test-Release "$version"

@@ -36,3 +36,16 @@ jobs:
         run: bash tests/session.sh python3 tests/routing.py xvfb-run -a /usr/bin/python3 tests/utilities.py --ui
       - name: Update client validation
         run: python3 linux/tests/update_test.py --fixtures
+      - name: Package and smoke-test portable downloads
+        run: |
+          sudo apt-get install -y qtwayland5 squashfs-tools
+          curl --fail --location https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 -o "$RUNNER_TEMP/arcveil-runtime"
+          echo "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46  $RUNNER_TEMP/arcveil-runtime" | sha256sum -c -
+          RUNTIME="$RUNNER_TEMP/arcveil-runtime" bash linux/package.sh
+          python3 scripts/audit-package.py linux/dist/Arcveil-x86_64.tar.gz
+          mkdir -p "$RUNNER_TEMP/arcveil-image"
+          (cd "$RUNNER_TEMP/arcveil-image" && "$GITHUB_WORKSPACE/linux/dist/Arcveil-x86_64.AppImage" --appimage-extract >/dev/null)
+          result=0
+          QT_QPA_PLATFORM=offscreen timeout -s TERM 5 "$RUNNER_TEMP/arcveil-image/squashfs-root/AppRun" || result=$?
+          test "$result" = 0 -o "$result" = 124
+          (cd linux && python3 tests/update_test.py)
