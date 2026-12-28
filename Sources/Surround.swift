@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import AudioToolbox
 import Synchronization
 
 final class PreviewRender:@unchecked Sendable {
@@ -33,7 +34,7 @@ final class PreviewRender:@unchecked Sendable {
     private var render:PreviewRender?
     private var timer:Timer?
     private var token=UUID()
-    func start(_ tune:SpatialTune){
+    func start(_ tune:SpatialTune,level:Double=0.12){
         if playing {stop();return}
         guard !busy else{return}
         busy=true;error=""
@@ -46,6 +47,10 @@ final class PreviewRender:@unchecked Sendable {
                 self.busy=false
                 guard ok else{self.error="The bundled headphone renderer could not start.";return}
                 let state=PreviewRender(head),engine=AVAudioEngine()
+                state.gain.store(Float(max(0,min(0.3,level))).bitPattern,ordering:.relaxed)
+                guard let destination=Outputs.devices().first(where:{$0.id==Outputs.playback() && !$0.virtual}),let unit=engine.outputNode.audioUnit else{self.error="Connect headphones or speakers for the test.";return}
+                var device=destination.id
+                guard AudioUnitSetProperty(unit,kAudioOutputUnitProperty_CurrentDevice,kAudioUnitScope_Global,0,&device,4)==noErr else{self.error="Could not select the listening output for the test.";return}
                 let format=AVAudioFormat(standardFormatWithSampleRate:48000,channels:2)!
                 let source=AVAudioSourceNode(format:format){_,_,count,buffers in state.render(Int(count),buffers)}
                 engine.attach(source);engine.connect(source,to:engine.mainMixerNode,format:format)
@@ -101,6 +106,7 @@ struct SurroundOrbit:View {
 struct SurroundTuner:View {
     @Binding var tune:SpatialTune
     var multichannel=false
+    var reference:SpatialTune = .fitted
     @State private var group=0
     @State private var plain=false
     @State private var level=0.12
@@ -141,12 +147,15 @@ struct SurroundTuner:View {
                         .accessibilityLabel(knob.name)
                     Text(String(format:knob.unit=="°" ? "%.0f%@":"%.2f%@",Double(tune.normalized.values[knob.index]),knob.unit))
                         .monospacedDigit().font(.caption).frame(width:55,alignment:.trailing)
+                    Button {tune.reset([knob.index],to:reference)} label:{Image(systemName:"arrow.counterclockwise").font(.system(size:10)).frame(width:22,height:22)}
+                        .buttonStyle(Bloom(color:palette.accent)).help("Restore only this value")
+                        .accessibilityLabel("Reset \(knob.name) to default")
                 }
             }
             HStack {
                 Text(multichannel ? "Discrete 7.1 · headphone rendering":"Stereo capture · virtual front pair").font(.system(size:10)).foregroundStyle(.secondary)
                 Spacer()
-                Button("Reset"){tune = .fitted}.font(.caption).buttonStyle(Bloom(color:palette.accent))
+                Button("Reset \(SpatialKnob.groups[group])"){tune.reset(SpatialKnob.controls[group].map(\.index),to:reference)}.font(.caption).buttonStyle(Bloom(color:palette.accent))
             }
             if !test.error.isEmpty {Text(test.error).font(.caption).foregroundStyle(.orange)}
         }.onChange(of:tune){test.update(tune)}

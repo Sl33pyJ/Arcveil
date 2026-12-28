@@ -1,5 +1,7 @@
 # Contributing to Arcveil
 
+Start with [the developer and AI-agent handoff](docs/ai-build-run.md), [architecture](docs/architecture.md) and the read-only `bash scripts/doctor.sh` environment check.
+
 Describe the problem and platform in an issue before making a large change. Small fixes can come directly as pull requests. Preserve license notices and document the source and license of added assets or dependencies.
 
 macOS and Linux share the headphone renderer, tuning format and public behavior. Implement controls on both platforms using native equivalents. Keep UI updates outside the render callback; do not allocate, lock, perform disk/network operations or log audio in a callback. Keep each source's routing and processing state independent.

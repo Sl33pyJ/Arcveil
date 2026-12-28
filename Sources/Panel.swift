@@ -37,6 +37,8 @@ struct Panel: View {
     @State private var idleApps=false
     @State private var routingSource:String?
     @State var settings = false
+    @State var setupVisible = false
+    @AppStorage("setupComplete") var setupComplete = false
     @ObservedObject private var releases = ReleaseCheck.shared
     @AppStorage("palette") var preset = Palette.ember
     @AppStorage("customInk") var customInk = ""
@@ -68,7 +70,7 @@ struct Panel: View {
             Helix(color:palette[.strandB],secondary:palette[.strandA],signal:mixer.signal,glow:bloom,moves:animate && !reduced && !mixer.preview)
         }
     }
-    var motion: Animation? { reduced || !animate ? nil : .timingCurve(0.22,0.75,0.26,1,duration:0.265) }
+    var motion: Animation? { reduced || !animate ? nil : InterfaceMotion.state }
     var reveal: AnyTransition {
         guard motion != nil else { return .identity }
         return .asymmetric(insertion:.opacity.combined(with:.offset(y:-5)).combined(with:.scale(scale:0.986,anchor:.top)),
@@ -82,7 +84,7 @@ struct Panel: View {
                     .background(.black.opacity(0.35),in:RoundedRectangle(cornerRadius:9))
                     .overlay(RoundedRectangle(cornerRadius:9).strokeBorder(.white.opacity(0.14)))
                     .padding(.trailing,3)
-                Text(settings ? "Settings" : "Arcveil").contentTransition(.opacity).font(.system(size:18,weight:.semibold,design:.rounded))
+                Text(setupVisible ? "Setup":settings ? "Settings" : "Arcveil").contentTransition(.opacity).font(.system(size:18,weight:.semibold,design:.rounded))
                 Spacer()
                 IconAction(glyph:"cup.and.saucer",label:"Support sl33py_builds") {
                     NSWorkspace.shared.open(URL(string:"https://ko-fi.com/sl33pyt0ast")!)
@@ -94,50 +96,31 @@ struct Panel: View {
                     Button("Update") { page = 3; withAnimation(motion) { settings = true } }.controlSize(.small)
                 }
                 IconAction(glyph:settings ? "chevron.backward":"gearshape.fill",label:settings ? "Close settings":"Settings",active:settings) {
-                    withAnimation(motion == nil ? nil : .timingCurve(0.2,0.55,0.26,1,duration:0.245)) { settings.toggle() }
+                    withAnimation(motion == nil ? nil : InterfaceMotion.navigation) { settings.toggle() }
                 }
             }
             ZStack(alignment:.top) {
-                if settings {
+                if setupVisible {
+                    FittedPage(limit:max(90,budget.height-76)){SetupGuide(mixer:mixer,visible:$setupVisible)}
+                } else if settings {
                     preferences.transition(motion == nil ? .identity : .iris(outside:false,extent:budget.height)).zIndex(1)
                 } else {
                     FittedPage(limit:max(90,budget.height-76)) {
                     VStack(spacing:12) {
-                        if !compact && !inputs {
-                            HStack {
-                                VStack(alignment:.leading,spacing:6) {
-                                    Text(mixer.paused ? "PAUSED":"OUTPUT").font(.caption2.weight(.bold)).tracking(1.4).foregroundStyle(ice)
-                                    Text(mixer.output.isEmpty ? "System default" : mixer.output).font(.headline).lineLimit(1)
-                                        .help(mixer.output)
-                                }
-                                Spacer(minLength:0)
-                                liveHelix
-                                    .frame(width:114,height:46)
-                            }.padding(.horizontal,13).padding(.vertical,4)
-                            .background {
-                                ZStack {
-                                    LinearGradient(colors:[ice.opacity(0.11),palette.base.opacity(0.36),lilac.opacity(0.095)],startPoint:.leading,endPoint:.trailing)
-                                    DotField(color:ice).mask(LinearGradient(colors:[.clear,.clear,.white],startPoint:.leading,endPoint:.trailing))
-                                }.clipShape(RoundedRectangle(cornerRadius:16))
-                            }
-                            .overlay(TraceBorder(radius:16,first:ice,second:lilac))
-                        }
                         if !mixer.warning.isEmpty {
                             Text(mixer.warning).font(.callout).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
                         }
-                        if !inputs { OutputControls(preview:mixer.preview) { mixer.refresh() } }
+                        if !inputs { OutputControls(preview:mixer.preview,ornament:compact ? nil:AnyView(liveHelix.frame(width:90,height:34))) { mixer.refresh() } }
                         if mediaWidget && !inputs { MediaWidget(preview:mixer.preview) }
-                        HStack {
-                            Text(inputs ? "INPUTS":"SOURCES").font(.system(size:10,weight:.bold,design:.monospaced)).tracking(1.3).foregroundStyle(ice)
-                            IconAction(glyph:"speaker.wave.2",label:"Output sources",active:!inputs) { inputs=false }
-                            IconAction(glyph:"mic",label:"Microphones",active:inputs) { inputs=true }
-                            if !inputs { Info("Mixer","Click + to link an app. The speaker mutes it, headphones solo it and the chain disconnects it. Open the sliders for sound modes. Pause releases audio to macOS, so muted apps can become audible.") }
-
+                        HStack(spacing:5) {
+                            Text(inputs ? "Microphones":"Apps").font(.system(size:13,weight:.semibold))
+                            Info("Mixer","Linked apps keep separate volumes and outputs. The mode opens sound controls. Headphones solos an app; More contains disconnect and hide. Idle and other apps are grouped below.")
                             Spacer()
-                            if inputs { Text("Shared gain").font(.caption).foregroundStyle(.secondary) }
-                            else if mixer.solo != nil {
-                                Button("Clear solo") { mixer.toggleSolo(nil) }.buttonStyle(Bloom(color:ice)).foregroundStyle(ice)
-                            } else { Text(mixer.paused ? "Paused" : !mixer.opening.isEmpty ? "Connecting…" : mixer.apps.isEmpty ? "Idle" : mixer.selected.isEmpty ? "Click + to connect" : "\(mixer.selected.count) pinned").foregroundStyle(.secondary).font(.caption) }
+                            if mixer.solo != nil && !inputs {Button("Clear solo"){mixer.toggleSolo(nil)}.font(.caption).buttonStyle(Bloom(color:ice))}
+                            HStack(spacing:1){
+                                IconAction(glyph:"speaker.wave.2",label:"Output sources",active:!inputs){inputs=false}
+                                IconAction(glyph:"mic",label:"Microphones",active:inputs){inputs=true}
+                            }.padding(2).background(.black.opacity(0.12),in:Capsule())
                         }.padding(.horizontal,4)
                         if inputs { MicControls() }
                         else if !showOutputSources {
@@ -158,6 +141,8 @@ struct Panel: View {
             }
         }.padding(15).frame(width:390).foregroundStyle(palette[.text])
         .fixedSize(horizontal:false,vertical:true)
+        .onAppear{if !mixer.preview && !setupComplete{setupVisible=true}}
+        .onChange(of:setupVisible){if !setupVisible{settings=false;page=0}}
         .onChange(of:budget.homeGeneration) {
             var transaction=Transaction();transaction.disablesAnimations=true
             withTransaction(transaction) { settings=false;page=0;editingInk=false;inputs=false }
@@ -247,20 +232,33 @@ struct Panel: View {
                     if let icon=app.icon{Image(nsImage:icon).resizable().frame(width:22,height:22)}
                     else{Image(systemName:"waveform").frame(width:22)}
                 }
-                Text(app.name).lineLimit(1).font(.system(size:13,weight:.medium)).help(app.name)
+                VStack(alignment:.leading,spacing:3){
+                    Text(app.name).lineLimit(1).font(.system(size:13,weight:.medium)).help(app.name)
+                    if detailed,let status=mixer.routeStatus[id]{Text(status).font(.system(size:10)).foregroundStyle(.secondary).lineLimit(1).help(status)}
+                }.frame(maxWidth:.infinity,alignment:.leading)
                 Spacer(minLength:2)
                 if linked {
-                    Button(m.scene.name) { mixer.focusedSource=id; withAnimation(motion == nil ? nil : .spring(duration:0.39,bounce:0.14)) { expanded = expanded == id ? nil : id } }
+                    Button(m.scene.name) { mixer.focusedSource=id; withAnimation(motion == nil ? nil : InterfaceMotion.drawer) { expanded = expanded == id ? nil : id } }
                         .buttonStyle(Bloom(color:tint)).foregroundStyle(tint).font(.caption.bold())
                         .padding(.horizontal,9).padding(.vertical,5).background(tint.opacity(0.12),in:Capsule())
                     IconAction(glyph:"headphones",label:mixer.solo==id ? "Clear solo":"Solo \(app.name)",active:mixer.solo==id) {
                         mixer.toggleSolo(id)
                     }
                 }
-                IconAction(glyph:linked ? "link.circle.fill":"plus.circle",label:linked ? "Disconnect":"Connect to mixer",active:linked) {
-                    withAnimation(motion) { mixer.toggle(id); expanded = linked ? nil:id }
+                if detailed {
+                    Menu {
+                        if let status=mixer.routeStatus[id],!status.hasPrefix("Waiting"),!status.hasPrefix("Choose"),!status.hasPrefix("Mono"){Button("Retry output",systemImage:"arrow.clockwise"){mixer.retry(id)}}
+                        Button("Disconnect",systemImage:"link"){mixer.toggle(id);expanded=nil}
+                        Button("Hide source",systemImage:"eye.slash"){withAnimation(motion){visibility.set(app,hidden:true)}}
+                        Button("About volume",systemImage:"info.circle"){tip=Tip(title:"App volume",detail:"The filled track controls this app’s level. Its light follows audio activity. Output and sound controls stay independent for each app.")}
+                    } label:{Image(systemName:"ellipsis").font(.system(size:13,weight:.semibold)).frame(width:20,height:26)}
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).foregroundStyle(palette[.icons].opacity(0.7)).fixedSize().help("More options for \(app.name)").accessibilityLabel("More options for \(app.name)")
+                } else {
+                    IconAction(glyph:linked ? "link.circle.fill":"plus.circle",label:linked ? "Disconnect":"Connect to mixer",active:linked) {
+                        withAnimation(motion){mixer.toggle(id);expanded=linked ? nil:id}
+                    }
+                    IconAction(glyph:"eye.slash",label:"Hide \(app.name)"){withAnimation(motion){visibility.set(app,hidden:true)}}
                 }
-                IconAction(glyph:"eye.slash",label:"Hide \(app.name)") { withAnimation(motion) {visibility.set(app,hidden:true)} }
             }
             if detailed {
                 if routingSource==id {
@@ -269,14 +267,6 @@ struct Panel: View {
                         outputChoice("Default · \(mixer.output)",nil,id)
                         ForEach(mixer.devices.filter{!$0.virtual}){device in outputChoice(device.name,device.uid,id)}
                     }.padding(9).background(palette.base.opacity(0.18),in:RoundedRectangle(cornerRadius:10)).transition(reveal)
-                }
-                HStack(spacing:6) {
-                    if let status=mixer.routeStatus[id] {
-                        Text(status).font(.caption2).foregroundStyle(.secondary).lineLimit(1).help(status)
-                        if !status.hasPrefix("Waiting") && !status.hasPrefix("Choose") && !status.hasPrefix("Mono") {
-                        Button {mixer.retry(id)} label:{Image(systemName:"arrow.clockwise").font(.caption)}.buttonStyle(Bloom(color:tint)).help("Retry output")
-                        }
-                    }
                 }
                 HStack(spacing:8) {
                     IconAction(glyph:m.mute ? "speaker.slash.fill":"speaker.wave.2",label:m.mute ? "Unmute \(app.name)":"Mute \(app.name)",active:m.mute) {
@@ -288,13 +278,12 @@ struct Panel: View {
                             .accessibilityLabel("Volume")
                     }
                     percentage(m.volume).font(.caption).frame(width:36)
-                    Info("App volume","Drag the slider to set volume. The filled portion glows with this app’s audio. The speaker mutes it without changing your Mac’s volume. Open the sliders for listening modes.")
                     IconAction(glyph:"arrow.triangle.branch",label:"Output for \(app.name): \(mixer.destination(id)?.name ?? mixer.output)",active:routingSource==id) {
                         withAnimation(motion){routingSource=routingSource==id ? nil:id}
                     }
                     IconAction(glyph:"slider.horizontal.3",label:"Room settings",active:expanded==id) {
                         mixer.focusedSource=id
-                        withAnimation(motion == nil ? nil : .spring(duration:0.39,bounce:0.14)) { expanded = expanded==id ? nil:id }
+                        withAnimation(motion == nil ? nil : InterfaceMotion.drawer) { expanded = expanded==id ? nil:id }
                     }
                 }
                 if expanded==id {
@@ -308,25 +297,25 @@ struct Panel: View {
                         HStack(spacing:4) {
                             ForEach(Scene.allCases,id:\.rawValue) { scene in
                                 Button {
-                                    SurroundTest.shared.stop(); withAnimation(motion) { mixer.update(id) { $0.mode = scene.rawValue } }
+                                    SurroundTest.shared.stop(); withAnimation(motion) { mixer.update(id) { $0.selectScene(scene.rawValue) } }
                                 } label: {
                                     VStack(spacing:4) {
                                         Image(systemName:scene.glyph).frame(height:16)
                                         Text(scene.name).font(.caption.weight(.medium))
                                     }.frame(maxWidth:.infinity).padding(.vertical,7)
-                                        .foregroundStyle(scene==m.scene ? tint:.white.opacity(0.72))
+                                        .foregroundStyle(scene==m.scene ? tint:palette[.text].opacity(0.76))
                                         .background(tint.opacity(0.045),in:RoundedRectangle(cornerRadius:10))
                                         .shadow(color:tint.opacity(bloom && scene==m.scene ? 0.48:0),radius:6)
                                 }.buttonStyle(Bloom(color:tint)).accessibilityAddTraits(scene==m.scene ? .isSelected:[])
                             }
                         }.background(StretchSelection(index:Int(m.scene.rawValue),tint:tint,moves:motion != nil))
                         HStack {
-                            Text(m.inputDevice == nil ? m.scene.hint:m.mode>=2 ? "Eight discrete speakers rendered to headphones.":"Stereo fold-down of the eight-channel source.").font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading).fixedSize(horizontal:false,vertical:true)
+                            Text(!mixer.capturing71(id) ? m.scene.hint:m.mode>=2 ? "7.1 capture · check active speaker channels above.":"Stereo fold-down of the multichannel source.").font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading).fixedSize(horizontal:false,vertical:true)
                             Info("Listening modes","Direct plays stereo with your volume setting. Native preserves existing binaural cues. Studio and Room render virtual speakers through fitted ear filters. These controls affect only this app.")
                         }
                         if m.mode>=2 {
                             SavedTunings(mix:Binding(get:{mixer.mix(id)},set:{next in mixer.update(id){$0=next}}))
-                            SurroundTuner(tune:Binding(get:{mixer.mix(id).spatialTune},set:{next in mixer.update(id){$0.tuning=next}}),multichannel:m.inputDevice != nil)
+                            SurroundTuner(tune:Binding(get:{mixer.mix(id).spatialTune},set:{next in mixer.update(id){$0.tuning=next}}),multichannel:mixer.capturing71(id),reference:m.mode==3 ? .room:.fitted)
                         }
                     }.transition(motion == nil ? .identity : .opacity.combined(with:.scale(scale:0.94,anchor:.top)))
                 }
@@ -373,7 +362,7 @@ struct Panel: View {
         Text(value,format:.percent.precision(.fractionLength(0)))
             .monospacedDigit()
             .contentTransition(motion == nil ? .identity : .numericText(value:value*100))
-            .animation(motion == nil ? nil : .easeOut(duration:0.105),value:Int((value*100).rounded()))
+            .animation(motion == nil ? nil : InterfaceMotion.number,value:Int((value*100).rounded()))
     }
     var appearanceOptions: some View {
         VStack(alignment:.leading,spacing:10) {

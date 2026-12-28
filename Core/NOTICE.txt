@@ -4,6 +4,7 @@ Source https://github.com/AsherJN/recall/tree/78b91e86d5ad261bec81dbd4e73d569fec
 Original model and signal source retained in Upstream/ under Apache License 2.0.
 Arcveil adds independent instances, sample-rate adaptation, safe background
 configuration, crossfaded live changes and a platform-neutral public interface.
+The upper room-amount range strengthens the wet tail without changing dry gain.
 
 Measured head data by Bill Gardner and Keith Martin, MIT Media Laboratory, 1994,
 from the ARI SOFA conversion of the KEMAR measurements, via Recall/SteamDriver.

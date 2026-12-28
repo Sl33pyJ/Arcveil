@@ -33,10 +33,11 @@ struct Glass: ViewModifier {
     var radius: CGFloat
     var enabled: Bool
     @Environment(\.accessibilityReduceTransparency) var solid
+    @Environment(\.ink) var palette
     @ViewBuilder func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius:radius,style:.continuous)
         if !enabled { content }
-        else if solid { content.background(Color(white:0.16),in:shape) }
+        else if solid { content.background(palette.base,in:shape) }
         else {
             #if compiler(>=6.2)
             if #available(macOS 26,*) {

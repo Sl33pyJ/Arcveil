@@ -39,12 +39,16 @@ import UniformTypeIdentifiers
     _=png(panel(true),"Appearance")
     _=png(panel(true,1),"AudioSettings")
     _=png(panel(true,3),"Updates")
+    budget.height=1080
     _=png(panel(false,0,"music"),"Spatial")
+    budget.height=720
     func sheet<V:View>(_ view:V)->some View {
         VStack(alignment:.leading,spacing:16){Text("Arcveil").font(.system(size:24,weight:.semibold,design:.rounded));view}
             .padding(22).frame(width:390).foregroundStyle(Ink(.ember)[.text]).background(Ink(.ember).base)
             .environment(\.ink,Ink(.ember)).clipShape(RoundedRectangle(cornerRadius:22))
     }
+    _=png(sheet(SetupGuide(mixer:mixer,visible:.constant(true))),"Setup")
+    _=png(sheet(SetupGuide(mixer:mixer,visible:.constant(true),step:4)),"SetupTest")
     _=png(sheet(ThemeLibrary(preset:.constant(.ember),code:.constant(""),custom:.constant(false),open:true)),"ThemeLibrary")
     _=png(sheet(AudioStatus(mixer:mixer,expanded:true)),"AudioStatus")
     _=png(sheet(SavedTunings(mix:.constant(Mix(mode:3,tuning:.room)),expanded:true)),"SavedTunings")

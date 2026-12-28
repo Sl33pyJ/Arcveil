@@ -270,8 +270,11 @@ static void frame(const float *in, float *out)
         float y[4], sum = 0;
         for (i = 0; i < 4; i++) { y[i] = fdn[i][fdn_pos[i]]; fdn_damp[i] += fdn_k * (y[i] - fdn_damp[i]); sum += fdn_damp[i]; }
         for (i = 0; i < 4; i++) { fdn[i][fdn_pos[i]] = fdn_g * (fdn_damp[i] - 0.5f * sum) + 0.12f * mono; if (++fdn_pos[i] == fdn_len[i]) fdn_pos[i] = 0; }
-        out[0] += 0.10f * k_tail * (y[0] - y[2] + 0.5f * y[1]);
-        out[1] += 0.10f * k_tail * (y[1] - y[3] + 0.5f * y[2]);
+        /* Keep the fitted 0..1 range unchanged. The upper half is a deliberate
+           wet-only audition range, not a gain increase to the direct signal. */
+        float wet = 0.10f * k_tail * (1.0f + 3.0f * fmaxf(0.0f, k_tail - 1.0f));
+        out[0] += wet * (y[0] - y[2] + 0.5f * y[1]);
+        out[1] += wet * (y[1] - y[3] + 0.5f * y[2]);
     }
 }
 

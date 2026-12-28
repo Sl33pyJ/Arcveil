@@ -142,7 +142,20 @@ struct MicControls:View {
         VStack(spacing:8) {
             HStack(spacing:7) {
                 Image(systemName:"mic").foregroundStyle(palette.accent)
-                Text(device.name).font(.callout.weight(.medium)).lineLimit(1).help(device.name)
+                Menu {
+                    ForEach(model.devices){candidate in
+                        Button {
+                            var key=AudioObjectPropertyAddress(mSelector:kAudioHardwarePropertyDefaultInputDevice,mScope:kAudioObjectPropertyScopeGlobal,mElement:0),id=candidate.id
+                            model.error=AudioObjectSetPropertyData(Hardware.system,&key,0,nil,4,&id)==0 ? "":"Could not change the default microphone."
+                            model.refresh()
+                        } label:{
+                            if candidate.id==primary?.id{Label(candidate.name,systemImage:"checkmark")}
+                            else{Text(candidate.name)}
+                        }
+                    }
+                } label:{Text(device.name).font(.callout.weight(.medium)).lineLimit(1)}
+                .menuStyle(.borderlessButton).fixedSize(horizontal:false,vertical:true)
+                .accessibilityLabel("Default microphone: \(device.name)")
                 Spacer(minLength:0)
                 if device.elements.isEmpty {
                     Image(systemName:"lock").font(.caption).foregroundStyle(.secondary).help("This device uses hardware gain controls.")
@@ -310,12 +323,14 @@ struct MediaWidget:View {
         HStack(spacing:10) {
             Image(systemName:"music.note").foregroundStyle(palette.accent)
                 .shadow(color:palette.accent.opacity(bloom && media.current?.playing == true ? 0.4:0),radius:4)
+                .frame(width:26,height:30)
             VStack(alignment:.leading,spacing:3) {
                 Text(media.current?.title ?? (media.busy ? "Loading music…":"No supported player active")).font(.callout.weight(.semibold)).lineLimit(1)
                     .shadow(color:palette.accent.opacity(bloom && media.current?.playing == true ? 0.35:0),radius:4)
                 Text(media.error.isEmpty ? media.current.map { [$0.artist,$0.name].filter{!$0.isEmpty}.joined(separator:" · ") } ?? "Choose a player in Audio settings" : media.error)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).help(media.error)
             }.frame(maxWidth:.infinity,alignment:.leading)
+            HStack(spacing:0){
             if let player=media.current {
                 if player.id == "com.apple.Music" || player.id == "com.spotify.client" {
                     IconAction(glyph:"backward.end.fill",label:"Previous track") { media.command("previous track") }
@@ -325,8 +340,9 @@ struct MediaWidget:View {
                     IconAction(glyph:"forward.end.fill",label:"Next track") { media.command("next track") }
                 }
             }
+            }
         }.disabled(media.busy)
-        .padding(11)
+        .padding(10)
         .background {
             PlaybackGlow(color:palette.accent,second:palette.second,
                          playing:media.current?.playing == true,glow:bloom,moves:animate && !reduced)

@@ -8,7 +8,7 @@ extension Panel {
                 ForEach(0..<4,id:\.self) { i in
                     Button {
                         guard page != i else { return }
-                        withAnimation(motion == nil ? nil : .easeOut(duration:0.15)) { page = i }
+                        withAnimation(motion == nil ? nil : InterfaceMotion.tab) { page = i }
                     } label: {
                         Label(["Style","Audio","Menu","General"][i], systemImage:["paintpalette","waveform","menubar.rectangle","gearshape"][i])
                             .font(.callout.weight(.medium)).frame(maxWidth:.infinity).padding(.vertical,7)
@@ -30,7 +30,7 @@ extension Panel {
             switch page {
             case 1: audioOptions
             case 2: MenuOptions()
-            case 3: GeneralOptions(tint:ice)
+            case 3: GeneralOptions(tint:ice){setupVisible=true}
             default:
                 if editingInk {
                     InkEditor(theme:preset,code:$customInk,enabled:$custom,editing:$editingInk)
@@ -76,6 +76,8 @@ extension Panel {
     var audioOptions: some View {
         Group {
             SettingSwitch("Bypass spatial processing",$mixer.spatialBypass,"Compare the original signal while keeping each app’s volume, mute and output. Your saved sound settings stay unchanged.")
+            DefaultDevices(preview:mixer.preview) { mixer.refresh() }
+            Divider()
             AudioStatus(mixer:mixer)
             Divider()
             utilityOptions
@@ -95,7 +97,7 @@ extension Panel {
                 .font(.callout).foregroundStyle(.secondary)
             HStack(spacing:4) {
                 ForEach(Scene.allCases,id:\.rawValue) { scene in
-                    Button { withAnimation(motion) { mixer.defaults.mode = scene.rawValue } } label: {
+                    Button { withAnimation(motion) { mixer.defaults.selectScene(scene.rawValue) } } label: {
                         Text(scene.name).font(.callout).frame(maxWidth:.infinity).padding(.vertical,8)
                             .background(.white.opacity(0.045),in:Capsule())
                             .background { if mixer.defaults.scene == scene { pill("mode") } }
@@ -106,7 +108,7 @@ extension Panel {
             adjust("Volume",$mixer.defaults.volume,0...1)
             SavedTunings(mix:$mixer.defaults)
             if mixer.defaults.mode >= 2 {
-                SurroundTuner(tune:Binding(get:{mixer.defaults.spatialTune},set:{mixer.defaults.tuning=$0}))
+                SurroundTuner(tune:Binding(get:{mixer.defaults.spatialTune},set:{mixer.defaults.tuning=$0}),reference:mixer.defaults.mode==3 ? .room:.fitted)
             }
         }
     }
@@ -114,11 +116,13 @@ extension Panel {
 
 struct GeneralOptions: View {
     let tint: Color
+    var setup:()->Void = {}
     @State private var login = false
     @State private var message = ""
     @AppStorage("showInfo") var showInfo = true
     var body: some View {
         VStack(alignment:.leading,spacing:13) {
+            Button("Setup guide",action:setup).buttonStyle(Bloom(color:tint))
             SettingSwitch("Launch at login",Binding(get:{login},set:{ enabled in
                 do {
                     if enabled { try SMAppService.mainApp.register() }
@@ -137,7 +141,7 @@ struct GeneralOptions: View {
             Text("Use Tab to focus a slider and ← or → to fine-tune by 1%. Press Esc to dismiss the mixer.")
                 .font(.callout).foregroundStyle(.secondary)
             Divider()
-            Label("Arcveil 0.12.0",systemImage:"waveform").font(.headline)
+            Label("Arcveil 0.13.0",systemImage:"waveform").font(.headline)
             Text("Made by sl33py_builds · GPLv3").font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button("GitHub") { NSWorkspace.shared.open(URL(string:"https://github.com/Sl33pyJ/Arcveil")!) }.buttonStyle(Bloom(color:tint)).foregroundStyle(tint)

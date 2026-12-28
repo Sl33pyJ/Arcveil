@@ -19,9 +19,25 @@ struct Mix: Codable, Equatable {
     var width = 1.0
     var mute = false
     var tuning:SpatialTune?
+    var studioTuning:SpatialTune?
+    var roomTuning:SpatialTune?
     var inputDevice:String?
+    var stereoFallback:Bool?
     var outputDevice:String?
     var sideFirst:Bool?
+    mutating func selectScene(_ next:Int) {
+        guard next != mode else{return}
+        if mode==2 {studioTuning=tuning}
+        if mode==3 {roomTuning=tuning}
+        mode=next
+        if next==2 {tuning=studioTuning}
+        if next==3 {tuning=roomTuning}
+    }
+    func capture(onSelectedInput:Bool)->Mix {
+        var result=self
+        if inputDevice != nil && !onSelectedInput && stereoFallback != false {result.inputDevice=nil}
+        return result
+    }
     var spatialTune:SpatialTune { tuning?.normalized ?? (mode==3 ? .room:.fitted) }
     var scene: Scene { Scene(rawValue: mode) ?? .direct }
     func processing(bypass:Bool)->Mix { var copy=self; if bypass && copy.mode>=2 {copy.mode=0}; return copy }
@@ -74,6 +90,7 @@ final class Space: @unchecked Sendable {
         for i in 0..<count {
             let l = input[channels*i].isFinite ? max(-8,min(8,input[channels*i])) : 0
             let r = input[channels*i+1].isFinite ? max(-8,min(8,input[channels*i+1])) : 0
+            if abs(l)>0.0001{activity |= 1};if abs(r)>0.0001{activity |= 2}
             if channels>=8 {for c in 0..<8 where abs(input[channels*i+c])>0.0001 {activity |= 1 << c}}
             let surround=channels>=8
             let dry=surround ? head.downmix(input+channels*i,sideFirst:sideFirst):(l,r)

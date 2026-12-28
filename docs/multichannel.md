@@ -2,10 +2,18 @@
 
 Arcveil receives separate front, center, LFE, rear and side channels and applies the shared headphone renderer before stereo playback. It does not derive these channels from stereo. The source must provide them.
 
+## Stereo music and recovery
+
+Use **Stereo / music** for normal Music, browser, voice-chat and stereo game output. Studio and Room process the virtual front pair; they do not invent independent rear tracks. Keep already-binaural game audio on Native.
+
+On macOS, **Stereo fallback** defaults on for a saved 7.1 input. If that app is not outputting to the selected virtual device, Arcveil captures its stereo mix instead and displays **Stereo active · 7.1 input not in use**. The preferred 7.1 device is retained, and capture returns to it when the source uses it. Disable fallback only when you want strict 7.1 routing and a visible setup warning instead of stereo recovery. A surround test is generated separately and does not prove that the app is sending 7.1.
+
+Studio and Room remember separate custom tunings. The Room amount controls the diffuse reverb tail, not channel count. Decay is most obvious after a transient stops and has no effect with Room amount at zero.
+
 ## macOS
 
 1. Install BlackHole 16ch or use a compatible virtual device with one interleaved Float32 stream of at least eight channels. 48 kHz is a useful starting point. Core Audio handles input/output clock conversion; Arcveil renders at the aggregate’s actual rate. A 48 kHz input to a 44.1 kHz output was tested.
-2. Link the source, open its sound drawer and enable **Discrete 7.1 input**. Arcveil prepares eight speaker labels on the virtual device and marks its extra channels unused. The prior layout is saved locally. **Restore device layout** reverses this change.
+2. Link the source, open its sound drawer and choose **Audio input → Real 7.1**. Arcveil prepares eight speaker labels on the virtual device and marks its extra channels unused. The prior layout is saved locally. **Restore device layout** reverses this change.
 3. Choose that virtual device in the source app’s output settings. Select 7.1 speaker output, then restart its playback/audio engine if necessary. **Use system-wide** changes the Mac default output to the virtual device. All apps then need a linked route to become audible. **Restore default output** returns the system default to the selected physical output. If Arcveil changed the system output, pausing or quitting also restores a physical output. Apps explicitly pinned to a virtual device still need their own output setting changed.
 4. Choose a default playback device at the top, or use the output menu on an individual pinned app. Do not select a loopback device as the binaural destination. A DAC without software volume uses its physical knob.
 5. Select Studio or Room. Watch the live channel activity under the input controls. Windows/WAV order is FL, FR, C, LFE, rear L/R, side L/R. Choose Side surrounds first only when the source uses that order.
@@ -14,7 +22,7 @@ For Recall, disable its headphone-surround renderer and the game’s headphone/A
 
 ## Linux
 
-Enable Discrete 7.1 input in the linked source drawer. Arcveil creates an eight-channel sink and moves the app stream to it. Configure 7.1 speakers in the source, or select the displayed Arcveil sink and restart playback if the source remains stereo. The source-reported channel count helps identify this. PulseAudio/PipeWire may remix a stereo stream into a wider sink. Such remixing does not contain independent rear information.
+Choose **Audio input → Real 7.1** in the linked source drawer. Arcveil creates an eight-channel sink and moves the app stream to it. Configure 7.1 speakers in the source, or select the displayed Arcveil sink and restart playback if the source remains stereo. The source-reported channel count helps identify this. PulseAudio/PipeWire may remix a stereo stream into a wider sink. Such remixing does not contain independent rear information.
 
 Hardware output rows set the default sink and its volume. Changing output rebuilds linked routes and releases the previous destination.
 

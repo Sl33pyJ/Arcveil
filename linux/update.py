@@ -11,7 +11,7 @@ import tarfile
 import tempfile
 from urllib.request import Request, urlopen
 
-VERSION = (0, 12, 0)
+VERSION = (0, 13, 0)
 REPO = "Sl33pyJ/Arcveil"
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 

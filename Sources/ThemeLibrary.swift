@@ -74,7 +74,7 @@ struct ThemeLibrary:View {
             if open {
                 HStack {
                     Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Search \(ThemeEntry.all.count) themes",text:$query).textFieldStyle(.plain)
+                    TextField("Search \(ThemeEntry.all.count) themes",text:$query).textFieldStyle(.plain).accessibilityLabel("Search themes")
                     if !query.isEmpty { Button { query="" } label:{Image(systemName:"xmark.circle.fill")}.buttonStyle(.plain) }
                 }.padding(9).background(palette[.text].opacity(0.055),in:Capsule())
                 Picker("Theme brightness",selection:$category){Text("All").tag(0);Text("Dark").tag(1);Text("Light").tag(2)}.pickerStyle(.segmented)

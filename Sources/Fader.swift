@@ -63,7 +63,7 @@ struct Fader: View {
                     let f = max(0,min(1,($0.location.x-knob/2)/length))
                     value = range.lowerBound + span*f
                 })
-        }.frame(height:22).focusable().focused($focused).focusEffectDisabled()
+        }.frame(height:22).focusable().focused($focused)
         .onKeyPress(.leftArrow) { value = max(range.lowerBound,value-step); return .handled }
         .onKeyPress(.rightArrow) { value = min(range.upperBound,value+step); return .handled }
         .accessibilityElement()

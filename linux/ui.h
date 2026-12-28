@@ -133,6 +133,7 @@ struct Fader:QSlider {
         }
         p.setPen(QPen(fill,2.2+beat*1.5));if(x>7)p.drawLine(QPointF(7,12),QPointF(x,12));
         p.restore();p.setBrush(Qt::white);p.setPen(QPen(c,1));p.drawEllipse(QPointF(x,12),5.,5.);
+        if(hasFocus()){p.setBrush(Qt::NoBrush);p.setPen(QPen(fade(look->c[9],.75),1));p.drawRoundedRect(rect().adjusted(1,1,-1,-1),5,5);}
     }
     void adjust(QMouseEvent *e){setValue(minimum()+qRound((maximum()-minimum())*std::clamp((e->x()-7.)/(width()-14),0.,1.)));}
     void mousePressEvent(QMouseEvent *e) override {if(e->button()==Qt::LeftButton){setFocus();adjust(e);}}

@@ -19,7 +19,7 @@ struct Info: View {
         if enabled {
             Button { show.wrappedValue = tip } label: {
                 Image(systemName:"info.circle").font(.system(size:12,weight:.medium))
-                    .foregroundStyle(.white.opacity(0.7)).frame(width:18,height:18).contentShape(Rectangle())
+                    .foregroundStyle(palette[.icons].opacity(0.76)).frame(width:22,height:22).contentShape(Rectangle())
             }.buttonStyle(Bloom(color:palette.accent)).help(tip.detail).accessibilityLabel("About " + tip.title)
         }
     }

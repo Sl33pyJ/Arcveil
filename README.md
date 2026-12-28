@@ -1,10 +1,10 @@
-![Arcveil · Ember 0.12.0 · Per-app audio for macOS and Linux](Art/Ember.svg)
+![Arcveil · Ember 0.13.0 · Per-app audio for macOS and Linux](Art/Ember.svg)
 
 <p align="center">
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.12.0/Arcveil-0.12.0-arm64.zip"><b>Download for Mac</b></a>　·　
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.12.0/Arcveil-x86_64.AppImage"><b>Linux AppImage</b></a>　·　
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.12.0/Arcveil-x86_64.tar.gz">Portable Linux</a>　·　
-  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.12.0/SHA256SUMS">Checksums</a>
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.13.0/Arcveil-0.13.0-arm64.zip"><b>Download for Mac</b></a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.13.0/Arcveil-x86_64.AppImage"><b>Linux AppImage</b></a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.13.0/Arcveil-x86_64.tar.gz">Portable Linux</a>　·　
+  <a href="https://github.com/Sl33pyJ/Arcveil/releases/download/v0.13.0/SHA256SUMS">Checksums</a>
 </p>
 
 **Turn down a browser, bring a vocal forward, or listen to one app on its own.** Arcveil keeps a separate mix for each linked app in your menu bar or desktop tray. Audio stays on your computer. No subscription or account required.
@@ -40,15 +40,16 @@ Use compact mode, lower the icon refresh rate or switch animation off.
 
 <p align="center"><a href="https://ko-fi.com/sl33pyt0ast"><img src="Art/Coffee.svg" width="480" alt="Fuel the next wave · Support sl33py_builds on Ko-fi · Buy me a coffee"></a></p>
 
-## New in 0.12.0
+## New in 0.13.0
 
-- **Safe comparison and recovery** — bypass spatial processing without changing volume or routing; reconnect while keeping your mix.
-- **Saved tunings** — save Studio and Room sounds, with a portable validated library shared between Mac and Linux.
-- **Per-app outputs** — send each linked app to its own headphones, speakers or other playback device.
-- **Persistent pins** — failed routes, idle apps and disconnected outputs keep their pins. Available outputs reconnect automatically.
-- **Quieter mixer** — pinned apps stay above a collapsed Other apps list. Unlinked rows use just names and controls.
-- **Headphone routing fixes** — planar/mono output buffers, empty callbacks and aggregate clock conversion are handled without automatically unpinning the source.
-- **Clean device list** — internal Core Audio aggregates are hidden, with a short explanation in Outputs info.
+- **First-run setup** — seven skippable steps tailored to macOS or Linux, available again in General.
+- **Clear audio inputs** — Stereo / music and Real 7.1; macOS stereo fallback prevents an unused virtual input from blocking playback.
+- **Per-source Room and Decay** — separate Studio/Room tunings and a stronger wet-only range above 1.0, with live preparation diagnostics.
+- **Default devices** — choose the system microphone and listening output in Audio settings.
+- **Compact controls** — grouped output and music controls, clearer source actions and visible keyboard focus.
+- **Reproducible development** — environment checks, platform build recipes, isolated routing tests and an AI-agent handoff.
+
+[Start here](docs/getting-started.md) · [Build and run / AI agents](docs/ai-build-run.md) · [Architecture](docs/architecture.md) · [Compatibility and recovery](docs/support.md)
 
 
 **Measured headphone rendering, independent tuning and a rotating surround test.** The new shared core adapts Recall’s open-source renderer.
@@ -94,6 +95,15 @@ Browse 194 distinct palettes in one collapsible library in Style settings. Filte
 
 Open desktop apps now appear before playback, ready to link and configure. Saved levels apply when Arcveil attaches their audio streams. Custom colors has a Back control, and normal menu-bar opening always returns to the main mixer.
 
+## A guided first start
+
+Seven short steps explain your platform's devices, capture access, first source and optional 7.1. Skip at any time or reopen the guide in General. Nothing is routed or installed automatically.
+
+<p align="center">
+<img src="Art/Setup.png" width="43%" alt="macOS first-run guide with a skippable setup flow">
+<img src="Art/LinuxSetup.png" width="43%" alt="Linux first-run guide for a desktop audio session">
+</p>
+
 ## First listen
 
 | Platform | Getting started |
@@ -118,7 +128,7 @@ Open desktop apps now appear before playback, ready to link and configure. Saved
 
 Arcveil now adapts [Recall’s open-source surround renderer](https://github.com/AsherJN/recall/blob/main/scripts/surround_model.h), contributed by SteamDriver’s @Seglats. It combines measured KEMAR head responses, ear timing and level differences, minimum-phase filters and a feedback delay network. Position, height, ear cues, room decay and tone are independently adjustable for each source. A quiet rotating knock test lets you compare Surround and Plain without changing your system volume.
 
-**Discrete 7.1 input is now available per source.** On macOS, enable it in the source drawer and send that app to an installed 8-channel or 16-channel virtual device. Arcveil preserves the device stream and renders the first eight channels to your selected physical output. Your existing stereo sources keep their own routes. On Linux, enabling it creates an eight-channel app sink. The source must actually send 7.1; stereo remains stereo and sound-server remixing is not discrete surround.
+**Choose Stereo / music or Real 7.1 per source.** Stereo capture works automatically. On macOS, stereo fallback keeps processing active when a saved virtual 7.1 device is not being used, and returns to it when the source selects it. **Discrete 7.1 input is now available per source.** On macOS, enable it in the source drawer and send that app to an installed 8-channel or 16-channel virtual device. Arcveil preserves the device stream and renders the first eight channels to your selected physical output. Your existing stereo sources keep their own routes. On Linux, enabling it creates an eight-channel app sink. The source must actually send 7.1; stereo remains stereo and sound-server remixing is not discrete surround.
 
 [7.1 setup and live-test details](docs/multichannel.md). Direct and Native fold multichannel input to stereo. Studio and Room render the individual speakers through HRTFs. Already-binaural output should use Native with discrete input disabled. This is not an Atmos decoder and cannot guarantee identical perception for every listener.
 
@@ -158,7 +168,7 @@ bash build.sh
 open build/Arcveil.app
 ```
 
-For Linux, follow the [C++17 and Qt build guide](linux/README.md#build-from-the-repository-root). See [verification](docs/performance.md) for audio, update and platform checks.
+For a complete reproducible workflow, start with the [developer and AI-agent handoff](docs/ai-build-run.md), [architecture](docs/architecture.md) and `bash scripts/doctor.sh`. For Linux, follow the [C++17 and Qt build guide](linux/README.md#build-from-the-repository-root). See [verification](docs/performance.md) for audio, update and platform checks.
 
 ---
 

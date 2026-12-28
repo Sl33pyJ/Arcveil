@@ -8,6 +8,10 @@ struct SpatialTune:Codable,Equatable,Sendable {
     static var room:SpatialTune { var t=fitted;t.values[23]=2;t.values[26]=0.8755888;return t }
     var normalized:SpatialTune { values.count==29 && values.allSatisfy(\.isFinite) ? self:.fitted }
     mutating func set(_ index:Int,_ value:Double) { self=normalized;values[index]=Float(value) }
+    mutating func reset(_ indices:[Int],to reference:SpatialTune){
+        self=normalized
+        for index in indices where values.indices.contains(index){values[index]=reference.normalized.values[index]}
+    }
 }
 struct SpatialKnob:Identifiable {
     let index:Int,name:String,range:ClosedRange<Double>,unit:String,detail:String
@@ -22,8 +26,8 @@ struct SpatialKnob:Identifiable {
          .init(index:17,name:"Rear",range:-30...45,unit:"°",detail:"Elevation of rear speakers in multichannel input.")],
         [.init(index:1,name:"Ear level",range:0.3...1.5,unit:"×",detail:"How much louder the nearer ear hears each speaker."),
          .init(index:0,name:"Ear timing",range:0.5...1.5,unit:"×",detail:"How much earlier the nearer ear hears each speaker.")],
-        [.init(index:23,name:"Room",range:0...2,unit:"×",detail:"Level of the room's diffuse reverberant tail."),
-         .init(index:26,name:"Decay",range:0.15...1.2,unit:" s",detail:"How long the room rings after a sound.")],
+        [.init(index:23,name:"Room",range:0...2,unit:"×",detail:"Reverb amount for this app in Studio or Room. Zero removes the diffuse tail; 0–1 keeps the fitted range, and 1–2 adds a more audible wet tail. This does not create missing rear channels."),
+         .init(index:26,name:"Decay",range:0.15...1.2,unit:" s",detail:"Length of the diffuse tail. Most obvious after a short sound stops; has no effect when Room amount is zero.")],
         [.init(index:8,name:"Bass",range:-12...6,unit:" dB",detail:"Low-frequency shelf gain."),
          .init(index:10,name:"Treble",range:-18...6,unit:" dB",detail:"High-frequency shelf gain."),
          .init(index:18,name:"Sides",range:-6...6,unit:" dB",detail:"Level of side speakers in multichannel input."),
@@ -75,11 +79,16 @@ final class HeadRenderer:@unchecked Sendable {
         if let tune {last=tune;_ = prepare(tune)}
     }
     deinit{backend.destroy?(context);pair.deallocate();channels.deallocate()}
+    private let preparedRoom=Atomic<UInt32>(0)
+    private let preparedDecay=Atomic<UInt32>(0)
+    var roomSettings:(Float,Float){(Float(bitPattern:preparedRoom.load(ordering:.relaxed)),Float(bitPattern:preparedDecay.load(ordering:.relaxed)))}
     var available:Bool {context != nil}
     var ready:Bool {backend.ready?(context) == 1}
     @discardableResult func prepare(_ tune:SpatialTune)->Bool {
         let value=tune.normalized
-        return value.values.withUnsafeBufferPointer { backend.prepare?(context,$0.baseAddress,29) == 1 }
+        let ok=value.values.withUnsafeBufferPointer { backend.prepare?(context,$0.baseAddress,29) == 1 }
+        if ok {preparedRoom.store(value.values[23].bitPattern,ordering:.relaxed);preparedDecay.store(value.values[26].bitPattern,ordering:.relaxed)}
+        return ok
     }
     func request(_ tune:SpatialTune) {
         let tune=tune.normalized

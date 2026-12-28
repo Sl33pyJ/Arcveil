@@ -5,9 +5,9 @@ A per-app stereo mixer for Linux desktops. Built in C++17 and Qt with a separate
 ![Two test streams with Studio enabled](../Art/Linux.png)
 ![Appearance controls](../Art/LinuxSettings.png)
 
-## Install the preview
+## Install
 
-[Download the x86-64 preview](https://github.com/Sl33pyJ/Arcveil/releases/tag/v0.12.0) for a modern glibc desktop (2.36 or newer). Use Desktop Mode on Bazzite. Start with **Arcveil-x86_64.AppImage**. Keep the file in a permanent location if using Launch at login.
+[Download the x86-64 build](https://github.com/Sl33pyJ/Arcveil/releases/tag/v0.13.0) for a modern glibc desktop (2.36 or newer). Use Desktop Mode on Bazzite. Start with **Arcveil-x86_64.AppImage**. Keep the file in a permanent location if using Launch at login.
 
 ```sh
 chmod +x Arcveil-x86_64.AppImage
@@ -23,11 +23,13 @@ tar -xzf Arcveil-x86_64.tar.gz
 
 Run as your desktop user. The desktop supplies its graphics driver, fonts and a running **PipeWire with pipewire-pulse** or **PulseAudio** server. The bundles include pactl and Qt's X11 and Wayland plugins. If the desktop has no system tray, use the mixer window. To verify both downloads with the release checksum file, run `sha256sum --ignore-missing -c SHA256SUMS` in the same directory.
 
+A skippable first-run guide opens automatically and can be reopened in General. See [Start here](../docs/getting-started.md) and [Build / AI-agent instructions](../docs/ai-build-run.md).
+
 ## First listen
 
 1. Select your normal headphones or speakers as the system output and start two apps playing. Start with a comfortable system volume. Releasing a source restores its original routing and can increase its volume.
 2. Click **+** on each source. Arcveil remembers links and mix settings. Each app's streams share a card when they report the same application ID.
-3. Choose **Direct** for clean stereo with volume control, **Native** to preserve existing binaural cues, **Studio** for measured virtual speakers or **Room** for a longer tail. Open Position, Height, Ears, Room and Tone controls to tune each source. Listen plays a quiet rotating knock with Surround/Plain comparison. Live capture is stereo. Side and rear controls apply to the generated multichannel test, not missing channels in a stereo app.
+3. Choose **Direct** for clean stereo with volume control, **Native** to preserve existing binaural cues, **Studio** for measured virtual speakers or **Room** for a longer tail. Open Position, Height, Ears, Room and Tone controls to tune each source. Listen plays a quiet rotating knock with Surround/Plain comparison. Stereo / music captures two channels. Real 7.1 creates an eight-channel sink, but the source must actually supply those channels; server remixing is not discrete rear information.
 4. **S** solos among linked apps only. Click again to clear. **Mute** affects that source. **−** disconnects and forgets its link. The pause button releases routing for all linked apps. **Ctrl+Q** quits.
 5. The gear opens Style, Audio, Tray and General. Audio defaults apply to new sources. Disable animations or enable Energy saver to reduce tray updates. Transparency affects the window and depends on desktop compositing.
 
@@ -45,9 +47,9 @@ Open **Settings → General** to choose a check interval or check now. The porta
 
 ## How it works
 
-The mixer reads the [PulseAudio-compatible server](https://docs.pipewire.org/page_protocol_pulse.html) through pactl. Each link creates a temporary [virtual stereo output](https://docs.pipewire.org/page_pulse_module_null_sink.html). Its monitor feeds a 48 kHz float processor that plays to the system default output. Arcveil moves the selected streams and restores their previous destinations on release. It does not install persistent server rules.
+The mixer reads the [PulseAudio-compatible server](https://docs.pipewire.org/page_protocol_pulse.html) through pactl. Each link creates a temporary [virtual app output](https://docs.pipewire.org/page_pulse_module_null_sink.html). Its monitor feeds a 48 kHz float processor that plays to the system default output. Arcveil moves the selected streams and restores their previous destinations on release. It does not install persistent server rules.
 
-This is stereo virtualization. It cannot recover discrete rear or height channels from a stereo mix. Native PipeWire streams outside the Pulse interface, exclusive ALSA and JACK clients may be invisible or refuse moves. Each worker adds buffering and processing cost. Device latency needs testing on your hardware. Keep your real output selected. If a forced kill leaves an app silent, use the desktop audio mixer to move it back to your real output and log out and back in to clear temporary modules.
+Stereo sources use front-pair virtualization; discrete 7.1 sources can supply separate rear and side channels. Arcveil cannot recover those channels from a stereo mix. Native PipeWire streams outside the Pulse interface, exclusive ALSA and JACK clients may be invisible or refuse moves. Each worker adds buffering and processing cost. Device latency needs testing on your hardware. Keep your real output selected. If a forced kill leaves an app silent, use the desktop audio mixer to move it back to your real output and log out and back in to clear temporary modules.
 
 ## Build from the repository root
 

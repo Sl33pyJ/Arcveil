@@ -26,7 +26,10 @@ class Mixer:public QWidget {
     Utilities utility;
     QFutureWatcher<Utilities> utilityWatcher;
     QTimer utilityTimer;
+    bool setup=false;int setupStep=0;
+    void setupUI(QVBoxLayout *box);
     bool inputs=false,commandBusy=false,otherInputs=false,themeLibraryOpen=false,otherApps=false,idleApps=false;
+    bool otherOutputs=false;
     QString focusedSource;
     int themeCategory=0;
     QString utilityError;
@@ -99,8 +102,8 @@ class Mixer:public QWidget {
         if(!look.motion || from==to){resize(width(),to);return;}
         auto a=new QPropertyAnimation(this,"size",this);resizeMotion=a;
         a->setStartValue(QSize(width(),from));a->setEndValue(QSize(width(),to));
-        a->setDuration(245);
-        QEasingCurve ease(QEasingCurve::OutBack);ease.setOvershoot(.84);
+        a->setDuration(220);
+        QEasingCurve ease(QEasingCurve::OutCubic);
         a->setEasingCurve(ease);a->start(QAbstractAnimation::DeleteWhenStopped);
     }
     void hideEvent(QHideEvent *e) override {stopPreview();QWidget::hideEvent(e);}
@@ -121,7 +124,7 @@ class Mixer:public QWidget {
     void stopPreview(){if(preview.state()!=QProcess::NotRunning){preview.closeWriteChannel();preview.terminate();}}
     void updatePreview(QString id){
         if(preview.state()==QProcess::NotRunning || previewSource!=id)return;
-        Mix m=id=="__defaults__"?loadDefaults():states[id].mix;
+        Mix m=id=="__setup__"?Mix{}:id=="__defaults__"?loadDefaults():states[id].mix;
         m.tuning=m.profile();m.customized=true;
         m.mode=plainTest?0:2;m.volume=previewGain;
         preview.write(reinterpret_cast<const char*>(&m),sizeof m);
@@ -136,6 +139,22 @@ class Mixer:public QWidget {
     QSet<QString> tuningLibraries;
     QString tuningMessage;
     void tuningUI(QVBoxLayout *box,QString id);
+    void selectScene(QString id,int next){
+        auto &m=states[id].mix;
+        if(next==m.mode)return;
+        auto prefix=key(id)+"scene/";
+        if(m.mode>=2){
+            QVariantList data;if(m.customized)for(float x:m.tuning)data<<x;
+            prefs.setValue(prefix+QString::number(m.mode),data);
+        }
+        m.mode=next;
+        if(next>=2){
+            auto values=prefs.value(prefix+QString::number(next)).toList();
+            m.customized=values.size()==29;
+            if(m.customized)for(int i=0;i<29;i++)m.tuning[i]=values[i].toFloat();
+        }
+    }
+
     QString updateText="Check GitHub for stable releases",available;
     bool installed=false;
     void check(bool manual=false, bool install=false){
@@ -186,7 +205,7 @@ class Mixer:public QWidget {
         prefs.setValue(k+"width",a.mix.width);prefs.setValue(k+"depth",a.mix.depth);
         prefs.setValue(k+"discrete",a.mix.discrete);prefs.setValue(k+"sideFirst",a.mix.sideFirst);
         prefs.setValue(k+"mute",a.mute);prefs.setValue(k+"link",a.link);
-        if(a.mix.customized){QVariantList v;for(float x:a.mix.tuning)v<<x;prefs.setValue(k+"tuning",v);}
+        if(a.mix.customized){QVariantList v;for(float x:a.mix.tuning)v<<x;prefs.setValue(k+"tuning",v);}else{prefs.remove(k+"tuning");}
         if(a.route)a.route->change(effective(id));
         updatePreview(id);
     }
@@ -369,7 +388,9 @@ void Mixer::source(QVBoxLayout *box,QString id,bool idle){
     auto h=row(v);
     auto icon=QIcon::fromTheme(app.icon);
     if(!icon.isNull())label(h,"")->setPixmap(icon.pixmap(20,20));else label(h,"♫",16);
-    auto name=label(h,fontMetrics().elidedText(app.name,Qt::ElideRight,144),14,true);
+    auto identity=new QVBoxLayout;identity->setSpacing(2);h->addLayout(identity,1);
+    auto name=label(identity,fontMetrics().elidedText(app.name,Qt::ElideRight,144),14,true);
+    if(!a.status.isEmpty())label(identity,a.status,10);
     name->setToolTip(app.name);h->addStretch();
 
     if(a.link && !blocked.contains(id) && !pause){
@@ -377,9 +398,12 @@ void Mixer::source(QVBoxLayout *box,QString id,bool idle){
         button(h,"S","Solo among linked apps",[this,id]{solo=solo==id?QString():id;mixAll();rebuild();},solo==id);
     }
     button(h,"↳","Choose output for "+app.name,[this,id]{states[id].routing=!states[id].routing;rebuild();},a.routing)->setFixedWidth(28);
-    button(h,a.link?"−":"+",
-        a.link?"Release stream":"Link this app",[this,id]{link(id);});
-    button(h,"◌","Hide source",[this,id]{hideSource(id,true);})->setFixedWidth(27);
+    auto more=button(h,"•••","More options for "+app.name,[]{});more->setFixedWidth(30);
+    auto actions=new QMenu(more);
+    actions->addAction("Disconnect",this,[this,id]{link(id);});
+    actions->addAction("Hide source",this,[this,id]{hideSource(id,true);});
+    actions->addAction("About volume",this,[this]{QMessageBox::information(this,"App volume","The selected fill controls this app’s level; the light follows audio activity. Output and sound settings remain independent.");});
+    more->setMenu(actions);
     if(a.link){
         if(a.routing){
         auto outputRow=row(v);auto picker=new QComboBox;picker->setAccessibleName("Output for "+app.name);
@@ -393,19 +417,19 @@ void Mixer::source(QVBoxLayout *box,QString id,bool idle){
             states[id].output=picker->itemData(n).toString();states[id].status.clear();states[id].routing=false;blocked.remove(id);focusedSource=id;apply(id);poll();rebuild();
         });
         }
-        if(!a.routing && !a.status.isEmpty())label(v,a.status,10);
+
         auto line=row(v);
         button(line,a.mute?"Muted":"Mute","Toggle mute",[this,id]{states[id].mute=!states[id].mute;apply(id);rebuild();},a.mute);
         slider(line,qRound(a.mix.volume*100),0,100,"Volume",[this,id](int n){states[id].mix.volume=n*.01f;apply(id);},&a.motion);
-        info(line,"The slider sets this app’s level. The filled portion glows with this app’s audio.");
+
 
         if(a.expanded) {
-            auto input=row(v);label(input,"Discrete 7.1 input",11,true);
-            info(input,"This creates an eight-channel app output. Select 7.1 speakers in the source app. Restart playback if it does not renegotiate. Stereo sources are not discrete surround; server remixing can fill extra channels. The source channel count below reports what the app actually sends.");
-            input->addStretch();auto toggle=new Switch(look.c[1]);toggle->setChecked(a.mix.discrete);toggle->setAccessibleName("Discrete 7.1 input");input->addWidget(toggle);
-            connect(toggle,&QCheckBox::toggled,this,[this,id](bool enabled){states[id].mix.discrete=enabled;if(enabled)states[id].mix.mode=2;apply(id);poll();rebuild();});
+            auto input=row(v);label(input,"Audio input",11,true);
+            info(input,"Stereo / music captures two channels automatically. Real 7.1 creates an eight-channel destination and routes this app to it. Configure 7.1 speakers in the source; stereo material does not become discrete rear audio.");
+            auto capture=new QComboBox;capture->setAccessibleName("Audio input mode");capture->addItems({"Stereo / music","Real 7.1"});capture->setCurrentIndex(a.mix.discrete?1:0);input->addWidget(capture,1);
+            connect(capture,QOverload<int>::of(&QComboBox::activated),this,[this,id](int n){states[id].mix.discrete=n==1;apply(id);poll();rebuild();});
             if(a.mix.discrete){
-                label(v,QString("Source reports %1 channels · select 7.1 in the app").arg(app.nativeChannels),10)->setWordWrap(true);
+                label(v,QString(app.nativeChannels>=8 ? "Source reports %1 channels" : "Stereo source · no discrete rear channels (%1 channels)").arg(app.nativeChannels),10)->setWordWrap(true);
                 if(a.route)label(v,"Output device: "+a.route->sink,10)->setWordWrap(true);
                 auto order=row(v);label(order,"Channel order",11);auto choice=new QComboBox;choice->addItems({"WAV / Windows","Side surrounds first"});choice->setCurrentIndex(a.mix.sideFirst?1:0);order->addWidget(choice,1);
                 connect(choice,qOverload<int>(&QComboBox::activated),this,[this,id](int n){states[id].mix.sideFirst=n==1;apply(id);});
@@ -415,7 +439,7 @@ void Mixer::source(QVBoxLayout *box,QString id,bool idle){
             v->addWidget(rail);
             auto buttons=new QHBoxLayout(rail);buttons->setSpacing(6);buttons->setContentsMargins(0,0,0,0);
             for(int i=0;i<4;i++){
-                auto b=button(buttons,modes[i],tips[i],[this,id,i]{stopPreview();priorMode[id]=states[id].mix.mode;drawerChanged=true;states[id].mix.mode=i;apply(id);rebuild();},a.mix.mode==i);
+                auto b=button(buttons,modes[i],tips[i],[this,id,i]{stopPreview();priorMode[id]=states[id].mix.mode;drawerChanged=true;selectScene(id,i);apply(id);rebuild();},a.mix.mode==i);
                 if(a.mix.mode==i)b->setStyleSheet("color:"+look.c[i==3?3:13+i].name()+";");
             }
             label(v,tips[a.mix.mode],11);
@@ -429,6 +453,22 @@ void Mixer::source(QVBoxLayout *box,QString id,bool idle){
 
 
 void Mixer::utilitiesUI(QVBoxLayout *box){
+    auto defaults=row(box);label(defaults,"Default devices",14,true);
+    info(defaults,"Sets system defaults for apps that follow them. Apps with an explicit device keep their own choice. Discrete surround keeps its virtual capture endpoint.");
+    auto devicePicker=[this,box](QString title,QJsonArray devices,QString selected,QString command){
+        auto r=row(box);label(r,title);auto cb=new QComboBox;cb->setAccessibleName(title);r->addWidget(cb,1);
+        for(auto value:devices){auto d=value.toObject();cb->addItem(d["description"].toString(d["name"].toString()),d["name"].toString());}
+        cb->setCurrentIndex(cb->findData(selected));cb->setEnabled(cb->count()>0);
+        connect(cb,QOverload<int>::of(&QComboBox::activated),this,[this,cb,command](int i){
+            auto name=cb->itemData(i).toString();ctl({command,name});
+            auto actual=QString::fromUtf8(ctl({command=="set-default-sink"?"get-default-sink":"get-default-source"}));
+            if(actual!=name)QMessageBox::information(this,"Default device","Could not change the default device. Reconnect it and try again.");
+            pollUtilities();poll();
+        });
+    };
+    devicePicker("Audio output",current.outputs,current.output,"set-default-sink");
+    devicePicker("Microphone",utility.microphones,utility.defaultInput,"set-default-source");
+
     option(box,"Music player","mediaWidget",false,"Show playback controls for the selected MPRIS player.");
     if(prefs.value("mediaWidget",false).toBool()){
         auto r=row(box);label(r,"Music source");auto cb=new QComboBox;
@@ -533,7 +573,7 @@ void Mixer::savedTuningsUI(QVBoxLayout *box,QString id){
     button(box,tuningLibraries.contains(id)?"⌄ Saved tunings":"› Saved tunings","Save and share sound only; volume and routing stay unchanged",[this,id]{if(tuningLibraries.contains(id))tuningLibraries.remove(id);else tuningLibraries.insert(id);rebuild();});
     if(!tuningLibraries.contains(id))return;
     QJsonArray library;decodeTunings(prefs.value("soundTunings").toByteArray(),library);
-    auto r=row(box);auto name=new QLineEdit;name->setPlaceholderText("Tuning name");name->setMaxLength(48);r->addWidget(name,1);
+    auto r=row(box);auto name=new QLineEdit;name->setPlaceholderText("Tuning name");name->setMaxLength(48);name->setAccessibleName("Saved tuning name");r->addWidget(name,1);
     button(r,"Save","Matching names replace the saved tuning",[this,id,name,library]()mutable{
         auto m=id=="__defaults__"?loadDefaults():states[id].mix;
         QJsonArray values;for(float x:m.profile())values.append(x);
@@ -547,7 +587,7 @@ void Mixer::savedTuningsUI(QVBoxLayout *box,QString id){
         button(line,item["name"].toString(),"Apply sound without changing volume, mute or routing",[this,id,item]{
             auto values=item["values"].toArray();QVariantList data;for(auto v:values)data<<v.toDouble();
             if(id=="__defaults__"){prefs.setValue("defaults/mode",item["mode"].toInt());prefs.setValue("defaults/tuning",data);}
-            else{auto &m=states[id].mix;m.mode=item["mode"].toInt();m.customized=true;for(int i=0;i<29;i++)m.tuning[i]=values[i].toDouble();apply(id);}
+            else{selectScene(id,item["mode"].toInt());auto &m=states[id].mix;m.customized=true;for(int i=0;i<29;i++)m.tuning[i]=values[i].toDouble();apply(id);}
             tuningMessage="Applied · volume and routing unchanged";rebuild();
         });
         line->addStretch();button(line,"×","Delete saved tuning",[this,item,library]()mutable{for(int i=0;i<library.size();i++)if(library[i]==item){library.removeAt(i);break;}prefs.setValue("soundTunings",encodeTunings(library));rebuild();});
@@ -596,17 +636,18 @@ void Mixer::tuningUI(QVBoxLayout *box,QString id){
         updatePreview(id);
     };
     for(auto knob:headKnobs()[tuneGroup]){
-        auto r=row(box);label(r,knob.name,11)->setFixedWidth(55);
+        auto r=row(box);label(r,knob.name,11)->setFixedWidth(45);info(r,knobHelp(knob.index));
         double scale=knob.unit=="°"?1:100;
         auto f=new Fader(&look,qRound(values[knob.index]*scale),qRound(knob.low*scale),qRound(knob.high*scale));
         f->setAccessibleName(knob.name);r->addWidget(f,1);
         auto number=label(r,QString::number(values[knob.index],'f',scale==1?0:2)+knob.unit,11);number->setFixedWidth(53);
         connect(f,&QSlider::valueChanged,this,[=](int n){set(knob.index,float(n/scale));number->setText(QString::number(n/scale,'f',scale==1?0:2)+knob.unit);});
+        button(r,"↺","Reset "+knob.name+" to default",[this,id,knob,set]{Mix reference;reference.mode=id=="__defaults__"?loadDefaults().mode:states[id].mix.mode;set(knob.index,reference.profile()[knob.index]);rebuild();})->setFixedWidth(22);
     }
     auto footer=row(box);label(footer,mix.discrete?"Discrete 7.1 · headphone rendering":"Stereo capture · virtual front pair",10);footer->addStretch();
-    button(footer,"Reset","Reset headphone tuning",[this,id]{
-        if(id=="__defaults__")prefs.remove("defaults/tuning");
-        else{auto &m=states[id].mix;m.tuning=Mix{}.tuning;m.customized=false;prefs.remove(key(id)+"tuning");apply(id);}
+    button(footer,"Reset "+QStringList{"Position","Height","Ears","Room","Tone"}[tuneGroup],"Reset only the open surround group",[this,id,set]{
+        Mix reference;reference.mode=id=="__defaults__"?loadDefaults().mode:states[id].mix.mode;
+        auto values=reference.profile();for(auto knob:headKnobs()[tuneGroup])set(knob.index,values[knob.index]);
         updatePreview(id);rebuild();
     });
 }
@@ -710,6 +751,7 @@ void Mixer::options(QVBoxLayout *box){
         option(box,"Reactive volume glow","meters",true,"Brighten the filled track with each app’s sound. Requires glow and animations.");
         label(box,"Right-click the icon for quick controls. The mixer stays available as a window on desktops without a tray.")->setWordWrap(true);
     } else {
+        button(box,"Setup guide","Open setup guide",[this]{setupStep=0;setup=true;rebuild();});
         option(box,"Show info buttons","help",true,"Show explanations beside controls.");
         auto login=new QCheckBox("Launch at login");box->addWidget(login);
         QString file=QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)+"/autostart/arcveil.desktop";
@@ -728,7 +770,7 @@ void Mixer::options(QVBoxLayout *box){
             }
             if(!ok){login->setChecked(!on);QMessageBox::warning(this,"Arcveil","Could not change startup. Check the install path and permissions.");}
         });
-        label(box,"Arcveil   ·   0.12.0",16,true);
+        label(box,"Arcveil   ·   0.13.0",16,true);
         choice("Check for updates","frequency",{"Manually","Daily","Weekly","Every two weeks","Monthly"},2);
         label(box,updateText)->setWordWrap(true);
         if(!installed && updater.state()==QProcess::NotRunning){
@@ -740,6 +782,59 @@ void Mixer::options(QVBoxLayout *box){
         button(box,"Quit Arcveil","Release all audio and quit",[]{qApp->quit();});
         button(box,"GitHub and releases","Open project",[this]{QDesktopServices::openUrl(QUrl("https://github.com/Sl33pyJ/Arcveil/releases"));});
     }
+}
+
+void Mixer::setupUI(QVBoxLayout *box){
+    const QStringList titles={"Welcome to Arcveil","Choose your devices","Check Linux audio","Your first source","Try the surround test","Stereo or real 7.1?","Make it yours"};
+    label(box,QString("Setup · %1 of 7").arg(setupStep+1),11);
+    label(box,titles[setupStep],17,true);
+    auto paragraph=[this,box](QString text){label(box,text,12)->setWordWrap(true);};
+    if(setupStep==0){
+        paragraph("A separate volume, output and sound for each app. Run Arcveil as your desktop user. Start with stereo; no virtual driver or administrator access is needed.");
+        paragraph("This guide does not connect sources or change your audio server automatically. Optional integrations can be skipped.");
+    }else if(setupStep==1){
+        paragraph("Choose your headphones or speakers in the desktop sound settings. Arcveil's Output menu also sets the default output. Per-app branch controls choose independent destinations.");
+        paragraph("Settings → Audio → Default devices chooses the microphone and output. Start with a comfortable volume. Device microphone gain affects all apps using that input.");
+        paragraph("Current output: "+(current.label.isEmpty()?QString("not available"):current.label));
+    }else if(setupStep==2){
+        paragraph(current.valid?"Audio server connected through the PulseAudio interface.":"No usable audio output detected. Start PipeWire with pipewire-pulse, or PulseAudio, and select a physical output.");
+        paragraph("Native ALSA, JACK or PipeWire clients outside the Pulse interface may not appear. Arcveil's window works even if your desktop has no tray. Glass depends on desktop compositing.");
+        button(box,"Check again","Refresh audio connection",[this]{poll();pollUtilities();});
+        paragraph("On Bazzite use Desktop Mode. On GNOME a tray extension is optional; the mixer window remains usable.");
+    }else if(setupStep==3){
+        paragraph("Play audio, expand Other apps and press + beside its source. Each source keeps its own volume and output. Studio renders virtual front speakers; Native preserves an existing binaural mix.");
+        paragraph("S solos linked apps. More contains Hide and Disconnect. Hiding keeps processing active. Pause releases streams to their previous destinations, which may be louder.");
+    }else if(setupStep==4){
+        paragraph("Use headphones and a comfortable device volume. The optional rotating knock checks the renderer, not a live source.");
+        button(box,preview.state()==QProcess::NotRunning?"Play surround test":"Stop test","Play surround test",[this]{
+            if(preview.state()!=QProcess::NotRunning){stopPreview();return;}
+            previewSource="__setup__";previewAngle=0;previewBytes.clear();plainTest=false;previewGain=.06f;
+            preview.start(QCoreApplication::applicationFilePath(),{"--surround-test"});
+        });
+        if(preview.state()!=QProcess::NotRunning){
+            auto orbit=new SpeakerOrbit(&look,Mix{}.profile(),&previewAngle);box->addWidget(orbit);visuals<<orbit;
+            auto compare=row(box);button(compare,"Surround","Surround comparison",[this]{plainTest=false;updatePreview("__setup__");},!plainTest);
+            button(compare,"Plain","Plain comparison",[this]{plainTest=true;updatePreview("__setup__");},plainTest);
+        }
+        paragraph("Direct: original signal with volume. Native: preserve existing binaural cues. Studio: virtual front speakers. Room: deeper ambience. Real 7.1 needs separate source channels.");
+        auto details=new QGroupBox("Surround controls");auto rows=new QVBoxLayout(details);box->addWidget(details);
+        for(int i=0;i<5;i++)for(auto knob:headKnobs()[i]){auto r=row(rows);label(r,QStringList{"Position","Height","Ears","Room","Tone"}[i]+" · "+knob.name,11);info(r,knobHelp(knob.index));}
+        paragraph("Use an individual reset arrow for one value, or Reset followed by the group name for only that open group. Other groups and routing stay unchanged.");
+    }else if(setupStep==5){
+        paragraph("Choose Stereo / music for ordinary playback. For Real 7.1, Arcveil creates an eight-channel app sink and routes the source into it. Select 7.1 speakers in the source and restart playback if required.");
+        paragraph("Check the source-reported channel count. Server remixing of a stereo song is not real rear information. The Listen test is generated separately and does not prove that the source sends 7.1.");
+        paragraph("Use one headphone renderer: Native for already-binaural output, or disable the source's headphone processing before sending discrete speakers.");
+    }else{
+        paragraph("Room and Decay are per source. Room at zero removes its diffuse tail; Decay is easiest to hear after a short sound stops. Studio and Room keep separate tunings.");
+        paragraph("Settings controls themes, reduced effects, default devices, source visibility, MPRIS music controls and updates. This guide is always available in General.");
+        paragraph("If a forced exit leaves audio missing, move the affected app back to a real output with your desktop mixer. Audio → Reconnect audio rebuilds linked routes without erasing your mix.");
+    }
+    auto actions=row(box);
+    auto back=button(actions,"Back","Previous setup step",[this]{stopPreview();setupStep=qMax(0,setupStep-1);rebuild();});back->setEnabled(setupStep>0);
+    actions->addStretch();
+    auto finish=[this]{stopPreview();prefs.setValue("setupComplete",true);setup=false;settings=false;rebuild();};
+    button(actions,"Skip setup","Skip setup",finish);
+    button(actions,setupStep==6?"Open mixer":"Next",setupStep==6?"Finish setup":"Next setup step",[this,finish]{if(setupStep==6)finish();else{stopPreview();setupStep++;rebuild();}});
 }
 
 void Mixer::render(){
@@ -780,39 +875,37 @@ void Mixer::render(){
     button(h,pause?"▶":"Ⅱ","Pause or resume all routing",[this]{togglePause();},pause);
     button(h,settings?"‹":"⚙","Settings",[this]{stopPreview();settings=!settings;if(!settings)editing=false;rebuild();});
     if(!warning.isEmpty())label(box,warning)->setWordWrap(true);
-    if(settings)options(box);
+    if(setup)setupUI(box);
+    else if(settings)options(box);
     else {
-        if(!look.compact && !inputs){
-            auto card=new QFrame;card->setObjectName("output");
-            auto line=new QHBoxLayout(card);auto text=new QVBoxLayout;line->addLayout(text,1);
-            label(text,pause?"P A U S E D":"O U T P U T",10,true)->setStyleSheet("color:"+look.c[1].name()+";font-weight:bold;font-size:10px;");
-            auto out=label(text,fontMetrics().elidedText(current.label.isEmpty()?"Connecting…":current.label,Qt::ElideRight,220),13,true);
-            out->setToolTip(current.label);
-            dna(line,total)->setFixedWidth(123);box->addWidget(card);
-        }
         if(!inputs){
-            for(auto entry:current.outputs){
-                auto d=entry.toObject();auto name=d["name"].toString(),description=d["description"].toString();
-                auto device=row(box);
-                button(device,name==current.output?"●":"○","Use "+description,[this,name]{ctl({"set-default-sink",name});poll();},name==current.output)->setFixedWidth(28);
-                label(device,fontMetrics().elidedText(description,Qt::ElideRight,140),11)->setFixedWidth(140);
+            auto card=new QFrame;card->setObjectName("output");auto group=new QVBoxLayout(card);group->setSpacing(6);
+            auto heading=row(group);auto text=new QVBoxLayout;heading->addLayout(text,1);
+            label(text,"Output",10)->setStyleSheet("color:"+look.c[1].name());
+            auto deviceName=row(text);
+            label(deviceName,fontMetrics().elidedText(current.label.isEmpty()?"System default":current.label,Qt::ElideRight,220),13,true);
+            button(deviceName,otherOutputs?"⌃":"⌄","Choose output",[this]{otherOutputs=!otherOutputs;rebuild();})->setFixedWidth(27);
+            if(!look.compact)dna(heading,total)->setFixedWidth(90);
+            auto volumeRow=[&](QJsonObject d,bool alternative){
+                auto name=d["name"].toString(),description=d["description"].toString();
+                if(alternative){auto choose=row(group);button(choose,description,"Use "+description,[this,name]{ctl({"set-default-sink",name});otherOutputs=false;poll();});}
+                auto device=row(group);label(device,"♫",11)->setFixedWidth(18);
                 auto volume=d["volume"].toObject();double sum=0;for(auto v:volume)sum+=v.toObject()["value"].toDouble();int value=volume.isEmpty()?0:qRound(sum/volume.size()/65536*100);
                 slider(device,qMin(value,100),0,100,description+" volume",[name](int n){ctl({"set-sink-volume",name,QString::number(n)+"%"});});
-            }
+            };
+            for(auto entry:current.outputs){auto d=entry.toObject();if(d["name"]==current.output)volumeRow(d,false);}
+            if(otherOutputs){for(auto entry:current.outputs){auto d=entry.toObject();if(d["name"]!=current.output)volumeRow(d,true);}}
+            box->addWidget(card);
         }
         if(!inputs && prefs.value("mediaWidget",false).toBool())playerUI(box);
         auto title=row(box);
-        label(title,inputs?"I N P U T S":"S O U R C E S",10,true)->setStyleSheet("font-weight:bold;color:"+look.c[1].name()+";font-size:10px;");
+        label(title,inputs?"Microphones":"Apps",13,true)->setStyleSheet("font-weight:bold;color:"+look.c[1].name()+";font-size:10px;");
         info(title,"Link a playing app with +. Select its mode button to open its controls.");
         title->addStretch();
         button(title,"♫","Output sources",[this]{inputs=false;rebuild();},!inputs);
         button(title,"Mic","Microphones",[this]{inputs=true;pollUtilities();rebuild();},inputs);
         if(inputs)label(title,QString::number(utility.recordings.size())+" recording",11);
         else if(!solo.isEmpty())button(title,"Clear solo","Restore linked sources",[this]{solo.clear();mixAll();rebuild();});
-        else {
-            int n=0; for(auto &a:states)n+=bool(a.route);
-            label(title,pause?"Paused":QString::number(n)+" connected",11);
-        }
         if(inputs)microphoneUI(box);
         else if(!prefs.value("showOutputSources",true).toBool()){
             button(box,"Sources hidden · manage visibility","Manage visibility",[this]{settings=true;tab=1;rebuild();});
@@ -886,6 +979,7 @@ void Mixer::render(){
 }
 
 Mixer::Mixer() {
+    setup=!prefs.value("setupComplete",false).toBool();
     setWindowTitle("Arcveil");
     QCoreApplication::setAttribute(Qt::AA_DontUseNativeMenuBar);
     mark=QIcon(QCoreApplication::applicationDirPath()+"/Mark.png");

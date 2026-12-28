@@ -95,8 +95,8 @@ struct InkEditor: View {
                             Capsule().fill(ink[key]).frame(height:9)
                                 .overlay(Capsule().stroke(.white.opacity(0.35)))
                             Text(key.rawValue).font(.system(size:10,weight:.medium)).lineLimit(1).minimumScaleFactor(0.8)
-                        }.padding(5).background(.white.opacity(key == part ? 0.18:0.045),in:RoundedRectangle(cornerRadius:7))
-                        .overlay(RoundedRectangle(cornerRadius:7).stroke(.white.opacity(key == part ? 0.85:0)))
+                        }.padding(5).background(ink[.text].opacity(key == part ? 0.18:0.045),in:RoundedRectangle(cornerRadius:7))
+                        .overlay(RoundedRectangle(cornerRadius:7).stroke(ink[.text].opacity(key == part ? 0.85:0)))
                     }.buttonStyle(.plain).accessibilityAddTraits(key == part ? .isSelected:[])
                 }
             }
@@ -123,6 +123,6 @@ struct InkEditor: View {
                 Button(enabled ? "Use preset":"Use custom") { enabled.toggle() }
             }
         }.onAppear { hex = String(format:"%06X",value) }
-        .padding(9).background(Color(white:0.10),in:RoundedRectangle(cornerRadius:12)).foregroundStyle(.white)
+        .padding(9).background(ink.base,in:RoundedRectangle(cornerRadius:12)).foregroundStyle(ink[.text])
     }
 }

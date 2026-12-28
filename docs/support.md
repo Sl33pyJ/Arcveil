@@ -6,6 +6,10 @@ On macOS, allow system audio recording when asked. Device-level microphone gain 
 
 Native Liquid Glass is used on macOS 26+ with a current Apple SDK. Older macOS versions and older Swift build tools use the material background.
 
+## First-run help
+
+The first-run guide explains the active platform and can be reopened through General → Setup guide. It is skippable and does not change devices or connect sources automatically. Follow [Start here](getting-started.md) for permissions, audio-server requirements and input-mode selection.
+
 ## If audio stops or changes device
 
 1. Open Settings → Audio → Audio status. Reconnect audio rebuilds linked routes and keeps pins, volume, mute, solo and output choices. A short gap is expected while routes reconnect.

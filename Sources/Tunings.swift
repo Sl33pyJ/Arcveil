@@ -57,13 +57,14 @@ struct SavedTunings:View {
     var body:some View {
         DisclosureGroup(isExpanded:$expanded) {
             HStack {
-                TextField("Tuning name",text:$name).textFieldStyle(.roundedBorder)
+                Text("Name").font(.caption)
+                TextField("Tuning name",text:$name).accessibilityLabel("Saved tuning name").textFieldStyle(.roundedBorder)
                 Button("Save"){message=library.save(name,mix) ? "Saved. Matching names replace the saved tuning.":"Choose Studio or Room and a name up to 48 characters."}
                     .disabled(mix.mode<2 || name.trimmingCharacters(in:.whitespaces).isEmpty)
             }
             ForEach(library.presets){preset in
                 HStack {
-                    Button(preset.name){mix.mode=preset.mode;mix.tuning=SpatialTune(values:preset.values);message="Applied · volume and routing unchanged"}
+                    Button(preset.name){mix.selectScene(preset.mode);mix.tuning=SpatialTune(values:preset.values);message="Applied · volume and routing unchanged"}
                     Spacer()
                     Button {library.remove(preset)} label:{Image(systemName:"trash")}.help("Delete saved tuning")
                 }

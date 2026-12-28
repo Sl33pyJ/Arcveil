@@ -76,11 +76,16 @@ struct MeterView<Content:View>:View {
         if testing { route.stop() }
         else { audioQueue.async { route.stop() } }
     }
+    func captureMix(_ item:Source)->Mix {
+        let requested=mix(item.id)
+        return requested.capture(onSelectedInput:requested.inputDevice.map{Hardware.usesOutput(item,uid:$0)} ?? false)
+    }
+    func capturing71(_ id:String)->Bool { (routes[id]?.inputChannels ?? 0)>=8 }
     private func connect(_ item:Source) {
         let id = item.id
         guard opening[id] == nil else { return }
         guard let destination=destination(id) else {routeStatus[id]="Connect selected output";return}
-        let request = UUID(), outputID = destination.id, hz = Hardware.read(destination.id,kAudioDevicePropertyNominalSampleRate,0.0), initial = mix(id).processing(bypass:spatialBypass)
+        let request = UUID(), outputID = destination.id, hz = Hardware.read(destination.id,kAudioDevicePropertyNominalSampleRate,0.0), initial = captureMix(item).processing(bypass:spatialBypass)
         let silent = solo != nil && solo != id
         opening[id] = request
         audioQueue.async { [weak self] in
@@ -94,7 +99,7 @@ struct MeterView<Content:View>:View {
                 self.opening.removeValue(forKey:id)
                 guard !self.paused, self.selected.contains(id),
                       self.apps.first(where: { $0.id == id })?.processes == item.processes,
-                      self.destination(id)?.id==outputID,self.mix(id).inputDevice==initial.inputDevice,self.mix(id).sideFirst==initial.sideFirst else {
+                      self.destination(id)?.id==outputID,self.captureMix(item).inputDevice==initial.inputDevice,self.mix(id).sideFirst==initial.sideFirst else {
                     if case let .success(route) = result { self.retire(route) }
                     return
                 }
@@ -129,6 +134,10 @@ struct MeterView<Content:View>:View {
             let m=mix(app.id)
             let state=routes[app.id].map { "\($0.inputChannels) channels · output \(Int($0.outputRate)) Hz" } ?? "not connected"
             lines.append("\(app.name): \(m.scene.name) · \(state) · \(routeStatus[app.id] ?? "ready")")
+            if let engine=routes[app.id]?.engine,m.mode>=2 {
+                let prepared=engine.head.roomSettings
+                lines.append(String(format:"  Room requested %.2f / prepared %.2f · decay requested %.2f / prepared %.2f s",m.spatialTune.values[23],prepared.0,m.spatialTune.values[26],prepared.1))
+            }
         }
         return lines.joined(separator:"\n")
     }
@@ -139,11 +148,11 @@ struct MeterView<Content:View>:View {
         return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
     }}
     func channelStatus(_ id:String)->String {
-        guard let route=routes[id] else{return "Waiting for source audio on the selected input"}
+        guard let route=routes[id] else{return routeStatus[id] ?? "Waiting for app audio"}
         let mask=route.engine.channelActivity.load(ordering:.relaxed)
         let names=["FL","FR","C","LFE","RL","RR","SL","SR"]
         let active=names.enumerated().filter{mask & (1 << $0.offset) != 0}.map(\.element)
-        return "\(route.inputChannels)-channel capture · " + (active.isEmpty ? "silent":active.joined(separator:" "))
+        return "\(route.inputChannels>=8 ? "7.1 input" : "Stereo input") · " + (active.isEmpty ? "silent":active.joined(separator:" "))
     }
     var hasRoutes: Bool { !routes.isEmpty }
     var onRefresh: (() -> Void)?
@@ -201,7 +210,7 @@ struct MeterView<Content:View>:View {
         change(&m)
         mixes[id] = m
         if !preview && !testing { UserDefaults.standard.set(try? JSONEncoder().encode(mixes),forKey:"mixes") }
-        if previous.outputDevice != m.outputDevice || previous.inputDevice != m.inputDevice || previous.sideFirst != m.sideFirst {
+        if previous.outputDevice != m.outputDevice || previous.inputDevice != m.inputDevice || previous.stereoFallback != m.stereoFallback || previous.sideFirst != m.sideFirst {
             opening.removeValue(forKey:id);retire(routes.removeValue(forKey:id));retryAfter.removeValue(forKey:id);routeStatus.removeValue(forKey:id)
             focusedSource=id;refresh()
         }
@@ -280,7 +289,7 @@ struct MeterView<Content:View>:View {
             warning = "Quit the other audio mixer before connecting a source."
             return
         }
-        for id in Array(routes.keys) where !selected.contains(id) || routes[id]?.ids != visible.first(where:{$0.id==id})?.processes || routes[id]?.inputUID != (mix(id).inputDevice ?? "") || routes[id]?.sideFirst != (mix(id).sideFirst ?? false) {
+        for id in Array(routes.keys) where !selected.contains(id) || routes[id]?.ids != visible.first(where:{$0.id==id})?.processes || routes[id]?.inputUID != (visible.first(where:{$0.id==id}).map{captureMix($0).inputDevice ?? ""} ?? "") || routes[id]?.sideFirst != (mix(id).sideFirst ?? false) {
             levels.removeValue(forKey:id)
             sourceSignals.removeValue(forKey:id)
             samples.removeValue(forKey:id)
@@ -290,10 +299,12 @@ struct MeterView<Content:View>:View {
             // An open app can be linked and configured before it owns an audio stream.
             guard !item.processes.isEmpty else {routeStatus[item.id]="Waiting for app audio";continue}
             let id = item.id
+            let capture=captureMix(item)
+            let fallback=mix(id).inputDevice != nil && capture.inputDevice == nil
             guard let target=destination(id) else {retire(routes.removeValue(forKey:id));routeStatus[id]="Connect selected output";continue}
             let targetRate=Hardware.read(target.id,kAudioDevicePropertyNominalSampleRate,0.0)
             if let route=routes[id],route.outputDevice != target.id || route.outputRate != targetRate {retire(routes.removeValue(forKey:id));retryAfter.removeValue(forKey:id)}
-            if let input=mix(id).inputDevice,!Hardware.usesOutput(item,uid:input) {
+            if let input=capture.inputDevice,!Hardware.usesOutput(item,uid:input) {
                 opening.removeValue(forKey:id);retire(routes.removeValue(forKey:id))
                 routeStatus[id]="Choose the 7.1 input in this app"
                 continue
@@ -305,11 +316,12 @@ struct MeterView<Content:View>:View {
                     if route.engine.incompatible.load(ordering:.relaxed) {
                         throw RouteError(message:"Output format changed. Reconnecting…")
                     }
-                    if route.stalled(){routeStatus[id]=mix(id).inputDevice == nil ? "Waiting for audio":"Choose the 7.1 input in this app"}
+                    if route.stalled(){routeStatus[id]=capture.inputDevice == nil ? "Waiting for stereo audio":"Waiting for audio on the 7.1 device"}
                     else if target.channels==1 {routeStatus[id]="Mono output · use stereo for surround"}
+                    else if fallback {routeStatus[id]="Stereo active · 7.1 input not in use"}
                     else {routeStatus.removeValue(forKey:id)}
                 } else if testing {
-                    routes[id] = try Route(item,device:target.id,rate:targetRate,mix:mix(id).processing(bypass:spatialBypass),silent:solo != nil && solo != id,testing:testing)
+                    routes[id] = try Route(item,device:target.id,rate:targetRate,mix:capture.processing(bypass:spatialBypass),silent:solo != nil && solo != id,testing:testing)
                 } else { connect(item) }
             } catch {
                 levels.removeValue(forKey:id)
